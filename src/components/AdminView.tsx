@@ -577,17 +577,79 @@ export default function AdminView({
   };
   
   // Real-time Firestore subscribers
+  const PRIMARY_ADMIN_EMAIL = 'pbprosen1971@gmail.com';
+  const DEMO_ADMIN_EMAILS = useMemo(
+    () => new Set(['medha@admin.com', 'admin@medha.com', 'prosenjit@medha.com']),
+    []
+  );
+
   const [firestoreStudents, setFirestoreStudents] = useState<any[]>([]);
   const [firestoreResults, setFirestoreResults] = useState<ExamResult[]>([]);
+  const [standaloneQuestionBankCount, setStandaloneQuestionBankCount] = useState<number>(0);
   const [deletedMockEmails, setDeletedMockEmails] = useState<string[]>([]);
   const [dbLoading, setDbLoading] = useState<boolean>(true);
+  const lowerUsersRef = useRef<any[]>([]);
+  const upperUsersRef = useRef<any[]>([]);
+  const cleanedDemoIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
-    // 1. Listen to all users collection in Firebase Firestore in real-time
-    const unsubscribeUsers = onSnapshot(collection(db, 'users'), (snapshot) => {
+    const mergeAndSetUsers = () => {
+      const map = new Map<string, any>();
+      lowerUsersRef.current.forEach((u) => map.set(u.id || u.uid, u));
+      upperUsersRef.current.forEach((u) => {
+        const key = u.id || u.uid;
+        if (!map.has(key)) map.set(key, u);
+      });
+      setFirestoreStudents(Array.from(map.values()));
+    };
+
+    const normalizeUserSnapshot = (
+      snapshot: any,
+      collectionName: 'users' | 'Users'
+    ): any[] => {
       const list: any[] = [];
-      snapshot.forEach((docSnap) => {
+      const currentAuthEmail = (auth.currentUser?.email || '').toLowerCase().trim();
+      const canCleanupAsPrimaryAdmin =
+        currentAuthEmail === PRIMARY_ADMIN_EMAIL && Boolean(auth.currentUser?.emailVerified);
+
+      snapshot.forEach((docSnap: any) => {
         const data = docSnap.data();
+        const emailLower = String(data.email || '').toLowerCase().trim();
+        const isDemoAdmin = DEMO_ADMIN_EMAILS.has(emailLower);
+
+        // Automatically remove legacy demo admin documents from Firestore when primary admin is authenticated
+        if (isDemoAdmin) {
+          const cleanupKey = `${collectionName}:${docSnap.id}`;
+          if (canCleanupAsPrimaryAdmin && !cleanedDemoIdsRef.current.has(cleanupKey)) {
+            cleanedDemoIdsRef.current.add(cleanupKey);
+            deleteDoc(doc(db, collectionName, docSnap.id)).catch((err) => {
+              cleanedDemoIdsRef.current.delete(cleanupKey);
+              console.warn('Demo admin cleanup skipped:', err);
+            });
+          }
+          return;
+        }
+
+        // Only pbprosen1971@gmail.com may hold admin role
+        const effectiveRole =
+          emailLower === PRIMARY_ADMIN_EMAIL
+            ? 'admin'
+            : String(data.role || 'student') === 'admin'
+              ? 'student'
+              : String(data.role || 'student');
+
+        if (
+          canCleanupAsPrimaryAdmin &&
+          String(data.role || '') === 'admin' &&
+          emailLower !== PRIMARY_ADMIN_EMAIL
+        ) {
+          const roleFixKey = `demote:${collectionName}:${docSnap.id}`;
+          if (!cleanedDemoIdsRef.current.has(roleFixKey)) {
+            cleanedDemoIdsRef.current.add(roleFixKey);
+            setDoc(doc(db, collectionName, docSnap.id), { role: 'student' }, { merge: true }).catch(() => {});
+          }
+        }
+
         const uid = data.uid || docSnap.id;
         let isPrem = !!data.isPremium;
         let isPremDate = data.isPremiumDate || '';
@@ -601,13 +663,17 @@ export default function AdminView({
             isPremDate = '';
             isPremExpiryDate = '';
             try {
-              setDoc(doc(db, 'users', docSnap.id), {
-                isPremium: false,
-                isPremiumDate: '',
-                isPremiumExpiryDate: '',
-              }, { merge: true });
+              setDoc(
+                doc(db, collectionName, docSnap.id),
+                {
+                  isPremium: false,
+                  isPremiumDate: '',
+                  isPremiumExpiryDate: '',
+                },
+                { merge: true }
+              );
             } catch (e) {
-              console.warn("Auto-expiry firestore update failed:", e);
+              console.warn('Auto-expiry firestore update failed:', e);
             }
           }
         }
@@ -619,7 +685,7 @@ export default function AdminView({
           name: String(data.fullName || data.name || (data.email ? data.email.split('@')[0] : 'ইউজার')),
           fullName: String(data.fullName || data.name || (data.email ? data.email.split('@')[0] : 'ইউজার')),
           email: String(data.email || ''),
-          role: String(data.role || 'student'),
+          role: effectiveRole,
           accountStatus: String(data.accountStatus || 'active'),
           createdAt: safeTimestampToString(data.createdAt, ''),
           lastLogin: safeTimestampToString(data.lastLogin, ''),
@@ -631,47 +697,42 @@ export default function AdminView({
           isPremiumExpiryDate: safeTimestampToString(isPremExpiryDate, ''),
         });
       });
-      setFirestoreStudents(list);
-      setDbLoading(false);
-    }, (error) => {
-      console.warn("Error listening to users collection:", error);
-      setDbLoading(false);
-    });
+
+      return list;
+    };
+
+    // 1. Listen to all users collection in Firebase Firestore in real-time
+    const unsubscribeUsers = onSnapshot(
+      collection(db, 'users'),
+      (snapshot) => {
+        lowerUsersRef.current = normalizeUserSnapshot(snapshot, 'users');
+        mergeAndSetUsers();
+        setDbLoading(false);
+      },
+      (error) => {
+        console.warn('Error listening to users collection:', error);
+        setDbLoading(false);
+      }
+    );
 
     // Also listen to Users (capitalized) in case documents were stored in /Users
-    const unsubscribeCapitalUsers = onSnapshot(collection(db, 'Users'), (snapshot) => {
-      if (!snapshot.empty) {
-        setFirestoreStudents((prev) => {
-          const map = new Map<string, any>();
-          prev.forEach(u => map.set(u.id || u.uid, u));
-          snapshot.forEach(docSnap => {
-            const data = docSnap.data();
-            const id = docSnap.id;
-            if (!map.has(id)) {
-              map.set(id, {
-                ...data,
-                id,
-                uid: data.uid || id,
-                name: String(data.fullName || data.name || (data.email ? data.email.split('@')[0] : 'ইউজার')),
-                fullName: String(data.fullName || data.name || (data.email ? data.email.split('@')[0] : 'ইউজার')),
-                email: String(data.email || ''),
-                role: String(data.role || 'student'),
-                accountStatus: String(data.accountStatus || 'active'),
-                createdAt: safeTimestampToString(data.createdAt, ''),
-                lastLogin: safeTimestampToString(data.lastLogin, ''),
-                joinedDate: safeDateOnlyString(data.joinedDate || data.createdAt, new Date().toLocaleDateString('bn-BD')),
-                institution: String(data.institution || ''),
-                phone: String(data.phone || ''),
-                isPremium: !!data.isPremium,
-                isPremiumDate: safeTimestampToString(data.isPremiumDate, ''),
-                isPremiumExpiryDate: safeTimestampToString(data.isPremiumExpiryDate, ''),
-              });
-            }
-          });
-          return Array.from(map.values());
-        });
-      }
-    }, () => {});
+    const unsubscribeCapitalUsers = onSnapshot(
+      collection(db, 'Users'),
+      (snapshot) => {
+        upperUsersRef.current = normalizeUserSnapshot(snapshot, 'Users');
+        mergeAndSetUsers();
+      },
+      () => {}
+    );
+
+    // Listen to standalone QuestionBank collection count for real analytics
+    const unsubscribeQuestionBankCount = onSnapshot(
+      collection(db, 'QuestionBank'),
+      (snapshot) => {
+        setStandaloneQuestionBankCount(snapshot.size);
+      },
+      () => {}
+    );
 
     // 2. Listen to results collection
     const unsubscribeResults = onSnapshot(collection(db, 'results'), (snapshot) => {
@@ -711,9 +772,10 @@ export default function AdminView({
     return () => {
       unsubscribeUsers();
       unsubscribeCapitalUsers();
+      unsubscribeQuestionBankCount();
       unsubscribeResults();
     };
-  }, []);
+  }, [hasActiveFirebaseAuth, DEMO_ADMIN_EMAILS]);
 
   // Create Exam state variables
   const [newTitle, setNewTitle] = useState('');
@@ -1697,61 +1759,49 @@ export default function AdminView({
   // Local overrides for student premium status
   const [localPremiumOverrides, setLocalPremiumOverrides] = useState<Record<string, boolean>>({});
 
-  // Combine and calculate stats for real Firebase students (excluding un-registered mock data)
+  // Real Firebase users & students (excluding legacy demo admins and deleted records; single admin: pbprosen1971@gmail.com)
   const students = useMemo(() => {
-    const combined = [...firestoreStudents];
+    const deletedSet = new Set(deletedMockEmails.map((e) => (e || '').toLowerCase().trim()).filter(Boolean));
+    const combined = firestoreStudents.filter((u) => {
+      const emailLower = (u.email || '').toLowerCase().trim();
+      if (DEMO_ADMIN_EMAILS.has(emailLower)) return false;
+      if (emailLower && deletedSet.has(emailLower)) return false;
+      return true;
+    });
 
     // Include current student if logged in and not yet in firestore list
     if (
       currentUser &&
       currentUser.role !== 'admin' &&
-      !combined.some(s => s.id === currentUser.id || s.uid === currentUser.uid || (s.email && currentUser.email && s.email.toLowerCase() === currentUser.email.toLowerCase()))
+      (currentUser.email || '').toLowerCase().trim() !== PRIMARY_ADMIN_EMAIL &&
+      !DEMO_ADMIN_EMAILS.has((currentUser.email || '').toLowerCase().trim()) &&
+      !combined.some(
+        (s) =>
+          s.id === currentUser.id ||
+          s.uid === currentUser.uid ||
+          (s.email && currentUser.email && s.email.toLowerCase() === currentUser.email.toLowerCase())
+      )
     ) {
       combined.push(currentUser);
     }
 
-    // Include students who took exams from allResults (Firebase exam submissions)
-    const existingEmails = new Set(combined.map(s => (s.email || '').toLowerCase().trim()).filter(Boolean));
-    const existingIds = new Set(combined.map(s => String(s.uid || s.id || '').trim()).filter(Boolean));
-
-    (allResults || []).forEach(r => {
-      const email = (r.studentEmail || '').toLowerCase().trim();
-      const sId = String(r.userId || r.studentId || '').trim();
-      if (email && existingEmails.has(email)) return;
-      if (sId && existingIds.has(sId) && sId !== 'guest') return;
-
-      if (email || (sId && sId !== 'guest')) {
-        if (email) existingEmails.add(email);
-        if (sId) existingIds.add(sId);
-        combined.push({
-          id: sId || `student-${email}`,
-          uid: sId || `student-${email}`,
-          name: r.studentName || (email ? email.split('@')[0] : 'শিক্ষার্থী'),
-          fullName: r.studentName || (email ? email.split('@')[0] : 'শিক্ষার্থী'),
-          email: email || '',
-          role: 'student',
-          accountStatus: 'active',
-          createdAt: r.submittedAt || '',
-          joinedDate: r.dateTaken || '',
-          institution: '',
-          phone: '',
-          isPremium: false,
-        });
-      }
-    });
-
-    return combined.map(stud => {
+    return combined.map((stud) => {
       const studentExams = allResults.filter(
-        r => r.studentEmail?.toLowerCase() === stud.email?.toLowerCase() || r.studentId === stud.id || r.userId === stud.uid || r.userId === stud.id
+        (r) =>
+          r.studentEmail?.toLowerCase() === stud.email?.toLowerCase() ||
+          r.studentId === stud.id ||
+          r.userId === stud.uid ||
+          r.userId === stud.id
       );
 
       const overrideById = stud.id ? localPremiumOverrides[stud.id] : undefined;
       const overrideByEmail = stud.email ? localPremiumOverrides[stud.email] : undefined;
-      const isPrem = overrideById !== undefined
-        ? overrideById
-        : overrideByEmail !== undefined
-          ? overrideByEmail
-          : !!stud.isPremium;
+      const isPrem =
+        overrideById !== undefined
+          ? overrideById
+          : overrideByEmail !== undefined
+            ? overrideByEmail
+            : !!stud.isPremium;
 
       return {
         ...stud,
@@ -1766,7 +1816,7 @@ export default function AdminView({
         isPremiumExpiryDate: stud.isPremiumExpiryDate || '',
       };
     });
-  }, [firestoreStudents, currentUser, allResults, localPremiumOverrides]);
+  }, [firestoreStudents, currentUser, allResults, localPremiumOverrides, deletedMockEmails, DEMO_ADMIN_EMAILS]);
 
   // System general Settings
   const [settings, setSettings] = useState({
@@ -1842,6 +1892,110 @@ export default function AdminView({
     }
     return 0;
   };
+
+  // Real-time Firebase Analytics Metrics & Monthly Registration Trend
+  const analyticsStats = useMemo(() => {
+    const BENGALI_MONTHS = [
+      'জানুয়ারি',
+      'ফেব্রুয়ারি',
+      'মার্চ',
+      'এপ্রিল',
+      'মে',
+      'জুন',
+      'জুলাই',
+      'আগস্ট',
+      'সেপ্টেম্বর',
+      'অক্টোবর',
+      'নভেম্বর',
+      'ডিসেম্বর',
+    ];
+    const BAR_HEIGHT_CLASSES = [
+      'h-[4%]', 'h-[8%]', 'h-[12%]', 'h-[16%]', 'h-[20%]',
+      'h-[25%]', 'h-[30%]', 'h-[35%]', 'h-[40%]', 'h-[45%]',
+      'h-[50%]', 'h-[55%]', 'h-[60%]', 'h-[65%]', 'h-[70%]',
+      'h-[75%]', 'h-[80%]', 'h-[85%]', 'h-[90%]', 'h-[95%]', 'h-[100%]',
+    ];
+
+    const realStudentsOnly = students.filter(
+      (s) => (s.email || '').toLowerCase().trim() !== PRIMARY_ADMIN_EMAIL && s.role !== 'admin'
+    );
+    const totalUsersCount = students.length;
+    const adminUsersCount = totalUsersCount - realStudentsOnly.length;
+
+    // Average Pass Rate (>= 60%, matching ResultView pass mark)
+    let passedCount = 0;
+    allResults.forEach((r) => {
+      const pct =
+        Number(r.totalMarks) > 0
+          ? (Number(r.score || 0) / Number(r.totalMarks)) * 100
+          : Number(r.percentage || 0);
+      if (pct >= 60) passedCount += 1;
+    });
+    const passRate = allResults.length > 0 ? Math.round((passedCount / allResults.length) * 100) : 0;
+
+    // Real Collected Questions from Exams + Ministry Banks + Standalone QuestionBank
+    const examQuestionsCount = exams.reduce(
+      (sum, ex) => sum + (Array.isArray(ex.questions) && ex.questions.length > 0 ? ex.questions.length : Number(ex.totalQuestions || 0)),
+      0
+    );
+    const ministryQuestionsCount = (ministryBanks || []).reduce(
+      (sum, b) => sum + (Array.isArray(b.questions) && b.questions.length > 0 ? b.questions.length : Number(b.totalQuestions || 0)),
+      0
+    );
+    const totalQuestionsCount = examQuestionsCount + ministryQuestionsCount + standaloneQuestionBankCount;
+
+    // Group real student registrations by YYYY-MM over the trailing 6 months
+    const monthBuckets = new Map<string, number>();
+    realStudentsOnly.forEach((stud) => {
+      const ts = getUserTimestamp(stud);
+      if (!ts) return;
+      const d = new Date(ts);
+      if (isNaN(d.getTime())) return;
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      monthBuckets.set(key, (monthBuckets.get(key) || 0) + 1);
+    });
+
+    const nowDate = new Date();
+    const monthlyRaw: { key: string; label: string; fullLabel: string; count: number }[] = [];
+    for (let offset = 5; offset >= 0; offset--) {
+      const d = new Date(nowDate.getFullYear(), nowDate.getMonth() - offset, 1);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const monthName = BENGALI_MONTHS[d.getMonth()] || '';
+      const count = monthBuckets.get(key) || 0;
+      monthlyRaw.push({
+        key,
+        label: monthName,
+        fullLabel: `${monthName} ${toBengaliDigits(d.getFullYear())}`,
+        count,
+      });
+    }
+
+    const maxMonthCount = Math.max(...monthlyRaw.map((m) => m.count), 1);
+    const sixMonthTotal = monthlyRaw.reduce((sum, m) => sum + m.count, 0);
+    const monthlyTrend = monthlyRaw.map((m) => {
+      const rawPct = m.count === 0 ? 4 : Math.max(12, Math.round((m.count / maxMonthCount) * 100));
+      const idx = Math.min(
+        BAR_HEIGHT_CLASSES.length - 1,
+        Math.max(0, Math.round(rawPct / 5))
+      );
+      return {
+        ...m,
+        heightClass: BAR_HEIGHT_CLASSES[idx],
+      };
+    });
+
+    return {
+      studentCount: realStudentsOnly.length,
+      totalUsersCount,
+      adminUsersCount,
+      passRate,
+      passedCount,
+      totalResultsCount: allResults.length,
+      totalQuestionsCount,
+      monthlyTrend,
+      sixMonthTotal,
+    };
+  }, [students, allResults, exams, ministryBanks, standaloneQuestionBankCount]);
 
   const filteredStudents = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
@@ -2600,42 +2754,86 @@ export default function AdminView({
             <div className="space-y-8">
               <h3 className="font-bold text-lg">সিস্টেম এনালাইটিক্স সারসংক্ষেপ</h3>
               
-              {/* Analytics Metric Grid */}
+              {/* Analytics Metric Grid (Real-Time Firebase Data) */}
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 <div className="p-4 bg-slate-50 dark:bg-slate-900/60 rounded-2xl text-center space-y-1 border border-slate-200/60 dark:border-slate-800">
-                  <span className="text-3xl font-extrabold text-primary">{toBengaliDigits(students.length)} জন</span>
-                  <span className="block text-xs text-slate-700 dark:text-slate-300 font-bold uppercase">মোট শিক্ষার্থী (Firebase)</span>
+                  <span className="text-3xl font-extrabold text-primary">
+                    {toBengaliDigits(analyticsStats.studentCount)} জন
+                  </span>
+                  <span className="block text-xs text-slate-700 dark:text-slate-300 font-bold uppercase">
+                    মোট শিক্ষার্থী (Firebase)
+                  </span>
+                  <span className="block text-[10px] text-slate-500 dark:text-slate-400">
+                    মোট ইউজার: {toBengaliDigits(analyticsStats.totalUsersCount)} (এডমিন: {toBengaliDigits(analyticsStats.adminUsersCount)} জন)
+                  </span>
                 </div>
                 <div className="p-4 bg-slate-50 dark:bg-slate-900/60 rounded-2xl text-center space-y-1 border border-slate-200/60 dark:border-slate-800">
-                  <span className="text-3xl font-extrabold text-primary">{exams.length} টি</span>
-                  <span className="block text-xs text-slate-700 dark:text-slate-300 font-bold uppercase">মোট পরীক্ষা</span>
+                  <span className="text-3xl font-extrabold text-primary">
+                    {toBengaliDigits(exams.length)} টি
+                  </span>
+                  <span className="block text-xs text-slate-700 dark:text-slate-300 font-bold uppercase">
+                    মোট পরীক্ষা
+                  </span>
+                  <span className="block text-[10px] text-slate-500 dark:text-slate-400">
+                    সক্রিয় Firebase পরীক্ষা
+                  </span>
                 </div>
                 <div className="p-4 bg-slate-50 dark:bg-slate-900/60 rounded-2xl text-center space-y-1 border border-slate-200/60 dark:border-slate-800">
-                  <span className="text-3xl font-extrabold text-primary">৭২%</span>
-                  <span className="block text-xs text-slate-700 dark:text-slate-300 font-bold uppercase">গড় পাস রেট</span>
+                  <span className="text-3xl font-extrabold text-primary">
+                    {toBengaliDigits(analyticsStats.passRate)}%
+                  </span>
+                  <span className="block text-xs text-slate-700 dark:text-slate-300 font-bold uppercase">
+                    গড় পাস রেট
+                  </span>
+                  <span className="block text-[10px] text-slate-500 dark:text-slate-400">
+                    {toBengaliDigits(analyticsStats.passedCount)}/{toBengaliDigits(analyticsStats.totalResultsCount)} টি ফলাফল (≥৬০%)
+                  </span>
                 </div>
                 <div className="p-4 bg-slate-50 dark:bg-slate-900/60 rounded-2xl text-center space-y-1 border border-slate-200/60 dark:border-slate-800">
-                  <span className="text-3xl font-extrabold text-primary">৪৫০+</span>
-                  <span className="block text-xs text-slate-700 dark:text-slate-300 font-bold uppercase">সংগৃহীত প্রশ্ন</span>
+                  <span className="text-3xl font-extrabold text-primary">
+                    {toBengaliDigits(analyticsStats.totalQuestionsCount)} টি
+                  </span>
+                  <span className="block text-xs text-slate-700 dark:text-slate-300 font-bold uppercase">
+                    সংগৃহীত প্রশ্ন
+                  </span>
+                  <span className="block text-[10px] text-slate-500 dark:text-slate-400">
+                    পরীক্ষা ও প্রশ্নব্যাংক মিলিয়ে
+                  </span>
                 </div>
               </div>
 
-              {/* Graphic Chart visual mock */}
+              {/* Real-Time Firebase Monthly Student Registration Trend */}
               <div className="p-6 border border-slate-200/80 dark:border-slate-700 rounded-2xl space-y-4">
-                <h4 className="font-bold text-sm text-slate-800 dark:text-slate-200">শিক্ষার্থী নিবন্ধনের মাসিক ট্রেন্ড (Trend)</h4>
-                <div className="h-40 flex items-end gap-3 pt-6 border-b border-slate-200 dark:border-slate-700">
-                  {/* Bar graphs */}
-                  {[
-                    { m: 'জানুয়ারি', h: 'h-[30%]' },
-                    { m: 'ফেব্রুয়ারি', h: 'h-[45%]' },
-                    { m: 'মার্চ', h: 'h-[65%]' },
-                    { m: 'এপ্রিল', h: 'h-[50%]' },
-                    { m: 'মে', h: 'h-[80%]' },
-                    { m: 'জুন', h: 'h-[95%]' },
-                  ].map((data, idx) => (
-                    <div key={idx} className="flex-1 flex flex-col items-center gap-2">
-                      <div className={`w-full bg-primary/25 hover:bg-primary rounded-t-lg transition-all duration-300 cursor-pointer ${data.h}`}></div>
-                      <span className="text-[10px] text-slate-700 dark:text-slate-300 font-bold">{data.m}</span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="font-bold text-sm text-slate-800 dark:text-slate-200">
+                    শিক্ষার্থী নিবন্ধনের মাসিক ট্রেন্ড (Firebase রিয়েল ডেটা)
+                  </h4>
+                  <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 px-2.5 py-0.5 rounded-full border border-emerald-200/70 dark:border-emerald-800/60">
+                    শেষ ৬ মাসে নিবন্ধিত: {toBengaliDigits(analyticsStats.sixMonthTotal)} জন
+                  </span>
+                </div>
+                <div className="h-44 flex items-end gap-3 pt-7 border-b border-slate-200 dark:border-slate-700">
+                  {analyticsStats.monthlyTrend.map((data) => (
+                    <div
+                      key={data.key}
+                      className="flex-1 h-full flex flex-col justify-end items-center gap-1.5 group"
+                      title={`${data.fullLabel}: ${toBengaliDigits(data.count)} জন শিক্ষার্থী`}
+                    >
+                      <span className="text-[11px] font-extrabold text-primary dark:text-emerald-400 shrink-0">
+                        {toBengaliDigits(data.count)} জন
+                      </span>
+                      <div className="w-full flex-1 flex items-end">
+                        <div
+                          className={`w-full ${
+                            data.count > 0
+                              ? 'bg-primary/30 group-hover:bg-primary'
+                              : 'bg-slate-200/70 dark:bg-slate-700/50'
+                          } rounded-t-lg transition-all duration-300 cursor-pointer ${data.heightClass}`}
+                        />
+                      </div>
+                      <span className="text-[10px] text-slate-700 dark:text-slate-300 font-bold pb-1 text-center shrink-0">
+                        {data.label}
+                      </span>
                     </div>
                   ))}
                 </div>

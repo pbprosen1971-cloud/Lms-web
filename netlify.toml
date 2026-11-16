@@ -3,6 +3,13 @@
   command = "npm run build"
   functions = "netlify/functions"
 
+[functions."article-seo"]
+  included_files = ["dist/index.html", "firebase-applet-config.json"]
+
+# ==========================================================
+# HTTP HEADERS & CANONICAL SIGNALS
+# ==========================================================
+
 [[headers]]
   for = "/sitemap.xml"
   [headers.values]
@@ -28,7 +35,19 @@
     Cache-Control = "public, max-age=0, must-revalidate"
 
 [[headers]]
+  for = "/_seo/live-exam.html"
+  [headers.values]
+    Link = '<https://medhaexam.site/live-exam>; rel="canonical"'
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+[[headers]]
   for = "/job-questionbank"
+  [headers.values]
+    Link = '<https://medhaexam.site/job-questionbank>; rel="canonical"'
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+[[headers]]
+  for = "/_seo/job-questionbank.html"
   [headers.values]
     Link = '<https://medhaexam.site/job-questionbank>; rel="canonical"'
     Cache-Control = "public, max-age=0, must-revalidate"
@@ -40,13 +59,43 @@
     Cache-Control = "public, max-age=0, must-revalidate"
 
 [[headers]]
+  for = "/_seo/all-job-result.html"
+  [headers.values]
+    Link = '<https://medhaexam.site/all-job-result>; rel="canonical"'
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+[[headers]]
   for = "/study-materials"
   [headers.values]
     Link = '<https://medhaexam.site/study-materials>; rel="canonical"'
     Cache-Control = "public, max-age=0, must-revalidate"
 
 [[headers]]
+  for = "/_seo/study-materials.html"
+  [headers.values]
+    Link = '<https://medhaexam.site/study-materials>; rel="canonical"'
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+[[headers]]
+  for = "/articles"
+  [headers.values]
+    Link = '<https://medhaexam.site/articles>; rel="canonical"'
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+[[headers]]
+  for = "/_seo/articles.html"
+  [headers.values]
+    Link = '<https://medhaexam.site/articles>; rel="canonical"'
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+[[headers]]
   for = "/age-calculator"
+  [headers.values]
+    Link = '<https://medhaexam.site/age-calculator>; rel="canonical"'
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+[[headers]]
+  for = "/_seo/age-calculator.html"
   [headers.values]
     Link = '<https://medhaexam.site/age-calculator>; rel="canonical"'
     Cache-Control = "public, max-age=0, must-revalidate"
@@ -58,7 +107,43 @@
     Cache-Control = "public, max-age=0, must-revalidate"
 
 [[headers]]
+  for = "/_seo/faq.html"
+  [headers.values]
+    Link = '<https://medhaexam.site/faq>; rel="canonical"'
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+[[headers]]
+  for = "/about-us"
+  [headers.values]
+    Link = '<https://medhaexam.site/about-us>; rel="canonical"'
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+[[headers]]
+  for = "/_seo/about-us.html"
+  [headers.values]
+    Link = '<https://medhaexam.site/about-us>; rel="canonical"'
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+[[headers]]
+  for = "/contact-us"
+  [headers.values]
+    Link = '<https://medhaexam.site/contact-us>; rel="canonical"'
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+[[headers]]
+  for = "/_seo/contact-us.html"
+  [headers.values]
+    Link = '<https://medhaexam.site/contact-us>; rel="canonical"'
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+[[headers]]
   for = "/terms-and-conditions"
+  [headers.values]
+    Link = '<https://medhaexam.site/terms-and-conditions>; rel="canonical"'
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+[[headers]]
+  for = "/_seo/terms-and-conditions.html"
   [headers.values]
     Link = '<https://medhaexam.site/terms-and-conditions>; rel="canonical"'
     Cache-Control = "public, max-age=0, must-revalidate"
@@ -68,6 +153,288 @@
   [headers.values]
     Link = '<https://medhaexam.site/privacy-policy>; rel="canonical"'
     Cache-Control = "public, max-age=0, must-revalidate"
+
+[[headers]]
+  for = "/_seo/privacy-policy.html"
+  [headers.values]
+    Link = '<https://medhaexam.site/privacy-policy>; rel="canonical"'
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+# Keep private/utility SPA routes out of Google's duplicate/redirect index queue
+[[headers]]
+  for = "/login"
+  [headers.values]
+    X-Robots-Tag = "noindex, follow"
+
+[[headers]]
+  for = "/registration"
+  [headers.values]
+    X-Robots-Tag = "noindex, follow"
+
+[[headers]]
+  for = "/admin"
+  [headers.values]
+    X-Robots-Tag = "noindex, follow"
+
+[[headers]]
+  for = "/dashboard"
+  [headers.values]
+    X-Robots-Tag = "noindex, follow"
+
+[[headers]]
+  for = "/profile"
+  [headers.values]
+    X-Robots-Tag = "noindex, follow"
+
+[[headers]]
+  for = "/exam"
+  [headers.values]
+    X-Robots-Tag = "noindex, follow"
+
+[[headers]]
+  for = "/result"
+  [headers.values]
+    X-Robots-Tag = "noindex, follow"
+
+[[headers]]
+  for = "/referral"
+  [headers.values]
+    X-Robots-Tag = "noindex, follow"
+
+[[headers]]
+  for = "/wrong-questions"
+  [headers.values]
+    X-Robots-Tag = "noindex, follow"
+
+[[headers]]
+  for = "/daily-practice"
+  [headers.values]
+    X-Robots-Tag = "noindex, follow"
+
+[[headers]]
+  for = "/delete-account"
+  [headers.values]
+    X-Robots-Tag = "noindex, follow"
+
+# ==========================================================
+# TRAILING-SLASH CLEANUP (Single 301 to Canonical Non-Slash)
+# Ensures Netlify never enters directory trailing-slash loops
+# ==========================================================
+
+[[redirects]]
+  from = "/live-exam/"
+  to = "/live-exam"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/job-questionbank/"
+  to = "/job-questionbank"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/all-job-result/"
+  to = "/all-job-result"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/study-materials/"
+  to = "/study-materials"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/articles/"
+  to = "/articles"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/age-calculator/"
+  to = "/age-calculator"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/faq/"
+  to = "/faq"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/about-us/"
+  to = "/about-us"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/contact-us/"
+  to = "/contact-us"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/terms-and-conditions/"
+  to = "/terms-and-conditions"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/privacy-policy/"
+  to = "/privacy-policy"
+  status = 301
+  force = true
+
+# Common legacy/alias routes -> canonical single-hop 301
+[[redirects]]
+  from = "/live-exams"
+  to = "/live-exam"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/questionbank"
+  to = "/job-questionbank"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/question-bank"
+  to = "/job-questionbank"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/job-result"
+  to = "/all-job-result"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/about"
+  to = "/about-us"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/aboutus"
+  to = "/about-us"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/contact"
+  to = "/contact-us"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/contactus"
+  to = "/contact-us"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/privacy"
+  to = "/privacy-policy"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/terms"
+  to = "/terms-and-conditions"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/faqs"
+  to = "/faq"
+  status = 301
+  force = true
+
+# ==========================================================
+# DIRECT 200 OK PRE-RENDERED SEO HTML REWRITES
+# Zero directory redirects, immediate 200 OK with unique SEO tags
+# ==========================================================
+
+[[redirects]]
+  from = "/live-exam"
+  to = "/_seo/live-exam.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/job-questionbank"
+  to = "/_seo/job-questionbank.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/all-job-result"
+  to = "/_seo/all-job-result.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/study-materials"
+  to = "/_seo/study-materials.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/articles"
+  to = "/_seo/articles.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/age-calculator"
+  to = "/_seo/age-calculator.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/faq"
+  to = "/_seo/faq.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/about-us"
+  to = "/_seo/about-us.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/contact-us"
+  to = "/_seo/contact-us.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/terms-and-conditions"
+  to = "/_seo/terms-and-conditions.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/privacy-policy"
+  to = "/_seo/privacy-policy.html"
+  status = 200
+  force = true
+
+# Dynamic Article SSR SEO & OpenGraph Meta Injector Function
+[[redirects]]
+  from = "/article/*"
+  to = "/.netlify/functions/article-seo"
+  status = 200
+  force = true
+
+# ==========================================================
+# API & SPA FALLBACK
+# ==========================================================
 
 [[redirects]]
   from = "/api/cloudinary-sign"

@@ -204,8 +204,7 @@ export default function App() {
   const [darkMode, setDarkMode] = useState<boolean>(() => {
     try {
       const saved = localStorage.getItem('theme_mode');
-      if (saved) return saved === 'dark';
-      return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      return saved === 'dark';
     } catch {
       return false;
     }

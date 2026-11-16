@@ -10,11 +10,13 @@ export interface PageSEOConfig {
   canonicalPath: string;
   ogType?: 'website' | 'article';
   ogImage?: string;
+  robots?: string;
   structuredData?: Record<string, any>;
 }
 
 export const BASE_SITE_URL = 'https://medhaexam.site';
 export const DEFAULT_OG_IMAGE = `${BASE_SITE_URL}/og-image.png`;
+export const DEFAULT_ARTICLE_OG_IMAGE = `${BASE_SITE_URL}/article-fallback-og.png`;
 
 export const SEO_PAGE_CONFIGS: Record<string, PageSEOConfig> = {
   home: {
@@ -213,20 +215,34 @@ export const SEO_PAGE_CONFIGS: Record<string, PageSEOConfig> = {
     ogImage: DEFAULT_OG_IMAGE,
   },
   'about-us': {
-    title: 'About Us (আমাদের সম্পর্কে) — Medha Exam',
+    title: 'আমাদের সম্পর্কে (About Us) — Medha Exam',
     description: 'মেধা এক্সাম প্ল্যাটফর্মের লক্ষ্য, উদ্দেশ্য এবং বিসিএস ও সরকারি চাকরি প্রার্থীদের প্রস্তুতি সহায়িকা সম্পর্কে জানুন।',
-    keywords: 'About Us, আমাদের সম্পর্কে, মেধা এক্সাম পরিচিতি',
+    keywords: 'About Us, আমাদের সম্পর্কে, মেধা এক্সাম পরিচিতি, Medha Exam Bangladesh',
     canonicalPath: '/about-us',
     ogType: 'website',
     ogImage: DEFAULT_OG_IMAGE,
+    structuredData: {
+      '@context': 'https://schema.org',
+      '@type': 'AboutPage',
+      'name': 'আমাদের সম্পর্কে (About Us) — Medha Exam',
+      'url': `${BASE_SITE_URL}/about-us`,
+      'description': 'মেধা এক্সাম প্ল্যাটফর্মের লক্ষ্য, উদ্দেশ্য এবং বিসিএস ও সরকারি চাকরি প্রার্থীদের প্রস্তুতি সহায়িকা সম্পর্কে জানুন।',
+    },
   },
   'contact-us': {
-    title: 'Contact Us (যোগাযোগ) — Medha Exam',
+    title: 'যোগাযোগ (Contact Us) — Medha Exam',
     description: 'মেধা এক্সামের সাথে যোগাযোগ, হেল্পলাইন নম্বর, ইমেইল এবং অফিসিয়াল সোশ্যাল মিডিয়া সাপোর্ট চ্যানেল।',
-    keywords: 'Contact Us, যোগাযোগ, হেল্পলাইন, কাস্টমার সাপোর্ট',
+    keywords: 'Contact Us, যোগাযোগ, হেল্পলাইন, কাস্টমার সাপোর্ট, Medha Exam support',
     canonicalPath: '/contact-us',
     ogType: 'website',
     ogImage: DEFAULT_OG_IMAGE,
+    structuredData: {
+      '@context': 'https://schema.org',
+      '@type': 'ContactPage',
+      'name': 'যোগাযোগ (Contact Us) — Medha Exam',
+      'url': `${BASE_SITE_URL}/contact-us`,
+      'description': 'মেধা এক্সামের সাথে যোগাযোগ, হেল্পলাইন নম্বর, ইমেইল এবং অফিসিয়াল সোশ্যাল মিডিয়া সাপোর্ট চ্যানেল।',
+    },
   },
   login: {
     title: 'লগইন করুন | মেধা এক্সাম একাউন্ট — Medha Exam',
@@ -373,6 +389,9 @@ export function getSEOConfig(viewOrPath: string): PageSEOConfig {
 
 export function extractFirstArticleImage(article?: {
   bannerImage?: string;
+  thumbnail?: string;
+  coverImage?: string;
+  imageUrl?: string;
   content?: string;
 } | null): string | undefined {
   if (!article) return undefined;
@@ -392,7 +411,11 @@ export function extractFirstArticleImage(article?: {
     return undefined;
   };
 
-  const banner = normalizeImg(article.bannerImage);
+  const banner =
+    normalizeImg(article.bannerImage) ||
+    normalizeImg(article.coverImage) ||
+    normalizeImg(article.thumbnail) ||
+    normalizeImg(article.imageUrl);
   if (banner) return banner;
 
   const content = article.content || '';
@@ -437,7 +460,7 @@ export function applySEO(viewOrPath: string, overrides?: Partial<PageSEOConfig>)
 
   const canonicalUrl = `${BASE_SITE_URL}${config.canonicalPath}`;
   const ogImg = config.ogImage || DEFAULT_OG_IMAGE;
-  const isDefaultOg = ogImg === DEFAULT_OG_IMAGE;
+  const isDefaultOg = ogImg === DEFAULT_OG_IMAGE || ogImg === DEFAULT_ARTICLE_OG_IMAGE;
 
   // 1. Update Document Title
   if (config.title) {
@@ -461,8 +484,30 @@ export function applySEO(viewOrPath: string, overrides?: Partial<PageSEOConfig>)
     if (el) el.remove();
   };
 
+  const NOINDEX_KEYS = new Set([
+    'login',
+    'register',
+    'admin',
+    'dashboard',
+    'profile',
+    'exam',
+    'result',
+    'referral',
+    'wrong-questions',
+    'daily-practice',
+    'delete-account',
+  ]);
+  const normalizedKey = normalizeViewKey(viewOrPath);
+  const robotsValue =
+    config.robots ||
+    (NOINDEX_KEYS.has(normalizedKey)
+      ? 'noindex, follow'
+      : 'index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1');
+
   // 2. Standard Meta Tags
   setMeta('name', 'description', config.description);
+  setMeta('name', 'robots', robotsValue);
+  setMeta('name', 'googlebot', robotsValue);
   if (config.keywords) {
     setMeta('name', 'keywords', config.keywords);
   }

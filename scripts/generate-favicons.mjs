@@ -62,6 +62,10 @@ async function generate() {
   // 8. og-image.png (1200x630 banner with logo and portal branding)
   const { generateOG } = await import('./generate-og-image.mjs');
   await generateOG();
+
+  // 9. article-fallback-og.png (1200x630 editorial illustration fallback for imageless articles)
+  const { generateArticleFallbackOG } = await import('./generate-article-fallback-og.mjs');
+  await generateArticleFallbackOG();
 }
 
 generate().catch(err => {

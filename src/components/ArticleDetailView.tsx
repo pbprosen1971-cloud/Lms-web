@@ -23,7 +23,7 @@ import {
 import { Article } from '../types';
 import { getArticleBySlug, subscribeToPublishedArticles } from '../services/articleService';
 import ArticleContentRenderer from './ArticleContentRenderer';
-import { applySEO, BASE_SITE_URL, extractFirstArticleImage } from '../utils/seo';
+import { applySEO, BASE_SITE_URL, DEFAULT_ARTICLE_OG_IMAGE, extractFirstArticleImage } from '../utils/seo';
 
 interface ArticleDetailViewProps {
   slug: string;
@@ -61,7 +61,7 @@ export default function ArticleDetailView({
           const canonical = `/article/${encodeURIComponent(art.slug)}`;
           const pageTitle = `${art.title} — Medha Exam`;
           const pageDesc = art.shortDescription || art.title;
-          const resolvedImage = extractFirstArticleImage(art);
+          const resolvedImage = extractFirstArticleImage(art) || DEFAULT_ARTICLE_OG_IMAGE;
 
           applySEO('articles', {
             title: pageTitle,
@@ -78,7 +78,7 @@ export default function ArticleDetailView({
               },
               'headline': art.title,
               'description': pageDesc,
-              'image': resolvedImage ? [resolvedImage] : undefined,
+              'image': [resolvedImage],
               'datePublished': art.publishedAt || art.createdAt,
             'dateModified': art.updatedAt || art.publishedAt || art.createdAt,
             'author': {

@@ -684,11 +684,11 @@ async function startServer() {
             batch: rawBatch || "সাধারণ ব্যাচ",
             institution: rawBatch || "সাধারণ ব্যাচ",
             accountStatus: rawStatus === "blocked" ? "blocked" : "active",
-            role: rawEmail?.toLowerCase() === "medha@admin.com" ? "admin" : "student",
+            role: rawEmail?.toLowerCase() === "pbprosen1971@gmail.com" ? "admin" : "student",
             createdAt: rawRegDate,
             registrationDate: rawRegDate,
             joinedDate: rawRegDate.split("T")[0],
-            isPremium: rawEmail?.toLowerCase() === "medha@admin.com" ? true : false,
+            isPremium: rawEmail?.toLowerCase() === "pbprosen1971@gmail.com" ? true : false,
           });
         }
 
@@ -1399,12 +1399,19 @@ async function startServer() {
     const docNameParts = typeof docObj.name === "string" ? docObj.name.split("/") : [];
     const docId = docNameParts[docNameParts.length - 1] || fallbackSlug;
 
+    const bannerVal =
+      f.bannerImage?.stringValue ||
+      f.coverImage?.stringValue ||
+      f.thumbnail?.stringValue ||
+      f.imageUrl?.stringValue ||
+      "";
+
     return {
       id: docId,
       title: f.title?.stringValue || "আর্টিকেল — Medha Exam",
       slug: f.slug?.stringValue || docId,
       shortDescription: f.shortDescription?.stringValue || "",
-      bannerImage: f.bannerImage?.stringValue || "",
+      bannerImage: bannerVal,
       content: f.content?.stringValue || "",
       category: f.category?.stringValue || "",
       authorName: f.authorName?.stringValue || "মেধা এক্সাম টিম",
@@ -1561,7 +1568,7 @@ async function startServer() {
 
     if (!foundUrl) {
       return {
-        url: `${publicOrigin}/og-image.png`,
+        url: `${publicOrigin}/article-fallback-og.png`,
         isDefault: true,
         mimeType: "image/png",
       };
@@ -1634,13 +1641,54 @@ async function startServer() {
     // Replace <title>
     out = out.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escTitle}</title>`);
 
-    // Strip existing dynamic meta/canonical/og/twitter tags so we inject one clean authoritative set
+    // Strip existing dynamic meta/canonical/og/twitter/jsonld tags so we inject one clean authoritative set
     out = out
       .replace(/<meta\s+name=["']description["'][^>]*>\s*/gi, "")
       .replace(/<link\s+rel=["']canonical["'][^>]*>\s*/gi, "")
       .replace(/<meta\s+property=["']og:[^"']+["'][^>]*>\s*/gi, "")
       .replace(/<meta\s+name=["']twitter:[^"']+["'][^>]*>\s*/gi, "")
-      .replace(/<meta\s+property=["']article:[^"']+["'][^>]*>\s*/gi, "");
+      .replace(/<meta\s+property=["']article:[^"']+["'][^>]*>\s*/gi, "")
+      .replace(/<script\s+type=["']application\/ld\+json["'][^>]*>[\s\S]*?<\/script>/gi, "");
+
+    const schemaJson = {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "BlogPosting",
+          "@id": `${articleUrl}#article`,
+          mainEntityOfPage: {
+            "@type": "WebPage",
+            "@id": articleUrl,
+          },
+          headline: article.title,
+          description,
+          image: imageInfo.url,
+          ...(article.publishedAt ? { datePublished: article.publishedAt } : {}),
+          ...(article.updatedAt || article.publishedAt ? { dateModified: article.updatedAt || article.publishedAt } : {}),
+          author: {
+            "@type": "Person",
+            name: article.authorName || "মেধা এক্সাম টিম",
+          },
+          publisher: {
+            "@type": "Organization",
+            name: "Medha Exam",
+            logo: {
+              "@type": "ImageObject",
+              url: `${publicOrigin}/icon-512.png`,
+            },
+          },
+          inLanguage: "bn",
+        },
+        {
+          "@type": "BreadcrumbList",
+          itemListElement: [
+            { "@type": "ListItem", position: 1, name: "হোম", item: `${publicOrigin}/` },
+            { "@type": "ListItem", position: 2, name: "আর্টিকেল", item: `${publicOrigin}/articles` },
+            { "@type": "ListItem", position: 3, name: article.title, item: articleUrl },
+          ],
+        },
+      ],
+    };
 
     const metaLines = [
       `    <meta name="description" content="${escDesc}" />`,
@@ -1673,16 +1721,59 @@ async function startServer() {
       `    <meta name="twitter:description" content="${escDesc}" />`,
       `    <meta name="twitter:image" content="${escImg}" />`,
       `    <meta name="twitter:image:alt" content="${escPlainTitle}" />`,
+      `    <script type="application/ld+json">\n    ${JSON.stringify(schemaJson, null, 2)}\n    </script>`,
     ].join("\n");
 
     // Inject right before </head>
     out = out.replace(/<\/head>/i, `${metaLines}\n  </head>`);
+
+    // Inject readable semantic article body inside #seo-crawler-content
+    const rawParagraphs = (article.content || "")
+      .replace(/<iframe[\s\S]*?<\/iframe>/gi, "\n")
+      .replace(/<\/?(?:p|div|h1|h2|h3|h4|h5|h6|li|br|tr)[^>]*>/gi, "\n")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/!\[[^\]]*\]\([^)]+\)/g, " ")
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+      .replace(/\[(?:left|center|right|justify)\]|\[\/(?:left|center|right|justify)\]/gi, " ")
+      .replace(/[#>*_`~|-]+/g, " ")
+      .split(/\n+/)
+      .map((line) => line.replace(/\s+/g, " ").trim())
+      .filter((line) => line.length > 0)
+      .slice(0, 40);
+
+    const paragraphsHtml = rawParagraphs.length
+      ? rawParagraphs.map((p) => `<p style="margin: 0 0 12px 0;">${escapeHtmlAttr(p)}</p>`).join("\n            ")
+      : `<p>${escDesc}</p>`;
+
+    const crawlerArticleHtml = `
+      <main id="seo-crawler-content" style="max-width: 900px; margin: 0 auto; padding: 32px 20px; font-family: 'Noto Sans Bengali', system-ui, sans-serif; color: #1e293b; line-height: 1.8;">
+        <article>
+          <header style="margin-bottom: 20px; border-bottom: 1px solid #e2e8f0; padding-bottom: 16px;">
+            <p style="font-size: 13px; color: #059669; font-weight: 700; margin: 0 0 6px 0;">${escapeHtmlAttr(article.category || "প্রস্তুতি গাইডলাইন")}</p>
+            <h1 style="font-size: 28px; font-weight: 800; color: #0f172a; margin: 0 0 10px 0;">${escPlainTitle}</h1>
+            <p style="font-size: 13px; color: #64748b; margin: 0;">লেখক: ${escapeHtmlAttr(article.authorName)}${article.publishedAt ? ` • প্রকাশকাল: ${escapeHtmlAttr(article.publishedAt.slice(0, 10))}` : ""}</p>
+          </header>
+          ${!imageInfo.isDefault ? `<img src="${escImg}" alt="${escPlainTitle}" style="max-width: 100%; height: auto; border-radius: 12px; margin-bottom: 20px;" />` : ""}
+          <div style="font-size: 16px; color: #334155;">
+            ${paragraphsHtml}
+          </div>
+          <nav aria-label="আর্টিকেল নেভিগেশন" style="margin-top: 28px; padding-top: 16px; border-top: 1px solid #e2e8f0; font-size: 14px;">
+            <a href="${publicOrigin}/articles" style="color: #059669; text-decoration: underline; margin-right: 16px;">সকল আর্টিকেল দেখুন</a>
+            <a href="${publicOrigin}/live-exam" style="color: #059669; text-decoration: underline; margin-right: 16px;">লাইভ মডেল টেস্ট</a>
+            <a href="${publicOrigin}/" style="color: #059669; text-decoration: underline;">হোম পেজ</a>
+          </nav>
+        </article>
+      </main>`;
+
+    out = out.replace(/<main id="seo-crawler-content"[^>]*>[\s\S]*?<\/main>/i, crawlerArticleHtml);
     return out;
   }
 
   // Explicit XML and TXT handlers for Search Engine Crawlers
   app.get("/sitemap.xml", (_req, res) => {
-    const sitemapPath = path.join(process.cwd(), "public", "sitemap.xml");
+    const distSitemap = path.join(process.cwd(), "dist", "sitemap.xml");
+    const publicSitemap = path.join(process.cwd(), "public", "sitemap.xml");
+    const sitemapPath = fs.existsSync(distSitemap) ? distSitemap : publicSitemap;
     res.setHeader("Content-Type", "application/xml; charset=utf-8");
     res.setHeader("Cache-Control", "public, max-age=3600");
     res.sendFile(sitemapPath);
@@ -1700,12 +1791,15 @@ async function startServer() {
 
   // In production, serve dedicated pre-rendered SEO static pages if available
   const SEO_STATIC_ROUTES = [
-    '/all-job-result',
-    '/study-materials',
     '/live-exam',
     '/job-questionbank',
+    '/all-job-result',
+    '/study-materials',
+    '/articles',
     '/age-calculator',
     '/faq',
+    '/about-us',
+    '/contact-us',
     '/terms-and-conditions',
     '/privacy-policy'
   ];
@@ -1744,8 +1838,13 @@ async function startServer() {
 
     app.use(vite.middlewares);
   } else {
+    // Consolidate trailing slashes on article URLs with a single 301 redirect
+    app.get("/article/:slug/", (req, res) => {
+      return res.redirect(301, `/article/${encodeURIComponent(req.params.slug)}`);
+    });
+
     // Server-rendered OG/Twitter meta tags for shared article URLs in production
-    app.get(["/article/:slug", "/article/:slug/"], async (req, res, next) => {
+    app.get("/article/:slug", async (req, res, next) => {
       try {
         const slugParam = req.params.slug || "";
         if (/\.(js|mjs|ts|tsx|css|png|jpg|jpeg|webp|gif|svg|ico|json|map|woff2?)$/i.test(slugParam)) {
@@ -1766,6 +1865,7 @@ async function startServer() {
           return res.status(200).send(injectArticleMetaTags(rawHtml, article, publicOrigin));
         }
 
+        res.setHeader("X-Robots-Tag", "noindex, follow");
         res.setHeader("Content-Type", "text/html; charset=utf-8");
         return res.status(200).send(rawHtml);
       } catch (err) {
@@ -1776,8 +1876,14 @@ async function startServer() {
 
     // Explicit route check for pre-rendered static HTML with self-declared canonical header
     SEO_STATIC_ROUTES.forEach((r) => {
-      app.get([r, `${r}/`], (_req, res, next) => {
-        const staticFile = path.join(distPath, r.replace(/^\//, ''), "index.html");
+      const slugName = r.replace(/^\//, '');
+      app.get(`${r}/`, (_req, res) => {
+        return res.redirect(301, r);
+      });
+      app.get(r, (_req, res, next) => {
+        const seoFlatFile = path.join(distPath, "_seo", `${slugName}.html`);
+        const legacyFile = path.join(distPath, slugName, "index.html");
+        const staticFile = fs.existsSync(seoFlatFile) ? seoFlatFile : legacyFile;
         if (fs.existsSync(staticFile)) {
           res.setHeader("Link", `<https://medhaexam.site${r}>; rel="canonical"`);
           res.setHeader("Content-Type", "text/html; charset=utf-8");

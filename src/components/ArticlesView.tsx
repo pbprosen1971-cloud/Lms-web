@@ -284,24 +284,31 @@ export default function ArticlesView({ onSelectArticle, setView }: ArticlesViewP
                 >
                   {/* Banner Image */}
                   <div className="relative aspect-video w-full overflow-hidden bg-slate-100 dark:bg-slate-800 shrink-0">
-                    {art.bannerImage ? (
-                      <img
-                        src={art.bannerImage}
-                        alt={art.title}
-                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                        loading="lazy"
-                        onError={(e) => {
-                          (e.target as HTMLElement).style.display = 'none';
-                        }}
-                      />
-                    ) : (
-                      <div className="w-full h-full flex flex-col items-center justify-center bg-linear-to-br from-emerald-600/10 via-teal-500/5 to-slate-800/10 p-6 text-center">
-                        <BookOpen className="h-10 w-10 text-emerald-600/50 mb-2 group-hover:scale-110 transition-transform" />
-                        <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
-                          মেধা এক্সাম আর্টিকেল
-                        </span>
-                      </div>
-                    )}
+                    {(() => {
+                      const cardImg = extractFirstArticleImage(art);
+                      return cardImg ? (
+                        <img
+                          src={cardImg}
+                          alt={art.title}
+                          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                          loading="lazy"
+                          onError={(e) => {
+                            const imgEl = e.currentTarget;
+                            if (!imgEl.dataset.fallbackApplied) {
+                              imgEl.dataset.fallbackApplied = '1';
+                              imgEl.src = '/article-fallback-og.png';
+                            }
+                          }}
+                        />
+                      ) : (
+                        <img
+                          src="/article-fallback-og.png"
+                          alt={art.title}
+                          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                          loading="lazy"
+                        />
+                      );
+                    })()}
 
                     {/* Category Badge on top of image */}
                     {art.category && (
@@ -359,11 +366,11 @@ export default function ArticlesView({ onSelectArticle, setView }: ArticlesViewP
 
                         {/* Quick Share Menu Popup */}
                         {activeShareSlug === art.slug && (() => {
-                          const sharePreviewImg = extractFirstArticleImage(art);
+                          const sharePreviewImg = extractFirstArticleImage(art) || '/article-fallback-og.png';
                           return (
                           <div
                             onClick={(e) => e.stopPropagation()}
-                            className="absolute bottom-full left-0 mb-2 z-30 w-60 max-w-[calc(100vw-3rem)] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl p-2 space-y-1 animate-in fade-in zoom-in-95 duration-150"
+                            className="absolute bottom-full left-0 mb-2 z-30 w-64 max-w-[calc(100vw-3rem)] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl p-2 space-y-1 animate-in fade-in zoom-in-95 duration-150"
                           >
                             <div className="px-2 py-1 text-[11px] font-bold text-slate-500 dark:text-slate-400 border-b border-slate-100 dark:border-slate-700/60 mb-1 flex items-center justify-between">
                               <span>শেয়ার প্রিভিউ</span>
@@ -381,19 +388,32 @@ export default function ArticlesView({ onSelectArticle, setView }: ArticlesViewP
 
                             {/* Compact Social Link Preview Card */}
                             <div className="mx-1 mb-1.5 rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-900/70 overflow-hidden">
-                              {sharePreviewImg && (
-                                <div className="w-full h-20 overflow-hidden bg-slate-200 dark:bg-slate-800">
-                                  <img
-                                    src={sharePreviewImg}
-                                    alt={art.title}
-                                    className="w-full h-full object-cover"
-                                  />
-                                </div>
-                              )}
-                              <div className="px-2 py-1.5">
-                                <p className="text-[11px] font-bold text-slate-800 dark:text-slate-100 line-clamp-2 leading-tight">
+                              <div className="w-full h-24 overflow-hidden bg-slate-200 dark:bg-slate-800">
+                                <img
+                                  src={sharePreviewImg}
+                                  alt={art.title}
+                                  className="w-full h-full object-cover"
+                                  onError={(e) => {
+                                    const imgEl = e.currentTarget;
+                                    if (!imgEl.dataset.fallbackApplied) {
+                                      imgEl.dataset.fallbackApplied = '1';
+                                      imgEl.src = '/article-fallback-og.png';
+                                    }
+                                  }}
+                                />
+                              </div>
+                              <div className="px-2.5 py-2 space-y-0.5">
+                                <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                                  medhaexam.site
+                                </p>
+                                <p className="text-[11px] font-bold text-slate-800 dark:text-slate-100 line-clamp-2 leading-snug">
                                   {art.title}
                                 </p>
+                                {art.shortDescription && (
+                                  <p className="text-[10px] text-slate-500 dark:text-slate-400 line-clamp-1">
+                                    {art.shortDescription}
+                                  </p>
+                                )}
                               </div>
                             </div>
 
