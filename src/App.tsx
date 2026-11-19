@@ -102,6 +102,14 @@ const isUserAdminAccount = (u?: UserProfile | null): boolean => {
   return isAdminEmailAddress(u.email);
 };
 
+const safeDecodeSlug = (raw: string): string => {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+};
+
 const pathToView = (pathname: string): string => {
   const p = pathname.toLowerCase().replace(/\/$/, '') || '/';
   if (p === '/live-exam' || p === '/live-exams' || p === '/liveexam') return 'live-exam';
@@ -116,7 +124,7 @@ const pathToView = (pathname: string): string => {
   if (p === '/dashboard') return 'dashboard';
   if (p === '/daily-practice' || p === '/dailypractice' || p === '/daily') return 'daily-practice';
   if (p === '/wrong-questions' || p === '/wrong-question' || p === '/wrongquestions') return 'wrong-questions';
-  if (p === '/study-materials' || p === '/study-material' || p === '/materials' || p === '/studymaterials') return 'study-materials';
+  if (p === '/study-materials' || p === '/study-material' || p === '/materials' || p === '/studymaterials' || p.startsWith('/study-materials/')) return 'study-materials';
   if (p === '/articles' || p === '/article' || p === '/all-articles') return 'articles';
   if (p.startsWith('/article/')) return 'article-detail';
   if (p === '/age-calculator' || p === '/agecalculator') return 'age-calculator';
@@ -157,7 +165,7 @@ const viewToPath = (view: string, slug?: string): string => {
     case 'wrong-questions':
       return '/wrong-questions';
     case 'study-materials':
-      return '/study-materials';
+      return slug ? `/study-materials/${encodeURIComponent(slug)}` : '/study-materials';
     case 'articles':
       return '/articles';
     case 'article-detail':
@@ -253,7 +261,16 @@ export default function App() {
     try {
       const p = window.location.pathname;
       if (p.startsWith('/article/')) {
-        return decodeURIComponent(p.replace(/^\/article\//, '')).replace(/\/$/, '');
+        return safeDecodeSlug(p.replace(/^\/article\//, '')).replace(/\/$/, '');
+      }
+    } catch {}
+    return '';
+  });
+  const [selectedMaterialSlug, setSelectedMaterialSlug] = useState<string>(() => {
+    try {
+      const p = window.location.pathname;
+      if (p.startsWith('/study-materials/')) {
+        return safeDecodeSlug(p.replace(/^\/study-materials\//, '')).replace(/\/$/, '');
       }
     } catch {}
     return '';
@@ -1129,10 +1146,17 @@ export default function App() {
     }
 
     if (location.pathname.startsWith('/article/')) {
-      const slugFromUrl = decodeURIComponent(location.pathname.replace(/^\/article\//, '')).replace(/\/$/, '');
+      const slugFromUrl = safeDecodeSlug(location.pathname.replace(/^\/article\//, '')).replace(/\/$/, '');
       if (slugFromUrl) {
         setSelectedArticleSlug(slugFromUrl);
       }
+    }
+
+    if (location.pathname.startsWith('/study-materials/')) {
+      const matSlugFromUrl = safeDecodeSlug(location.pathname.replace(/^\/study-materials\//, '')).replace(/\/$/, '');
+      setSelectedMaterialSlug(matSlugFromUrl);
+    } else if (location.pathname === '/study-materials') {
+      setSelectedMaterialSlug('');
     }
 
     setCurrentView((prev) => (prev === matchedView ? prev : matchedView));
@@ -1140,6 +1164,9 @@ export default function App() {
 
   // Automatically scroll to the top or designated section on every page/view or route change
   useEffect(() => {
+    if (location.pathname.startsWith('/study-materials/') || (currentView === 'study-materials' && location.pathname === '/study-materials')) {
+      return;
+    }
     if (currentView === 'live-exam') {
       const timer = setTimeout(() => {
         const el = document.getElementById('featured-exams');
@@ -1192,10 +1219,14 @@ export default function App() {
 
   const setView = (nextView: string, customSlug?: string) => {
     setCurrentView(nextView);
-    if (customSlug) {
+    if (nextView === 'article-detail' && customSlug) {
       setSelectedArticleSlug(customSlug);
     }
-    const targetPath = viewToPath(nextView, customSlug || selectedArticleSlug);
+    if (nextView === 'study-materials') {
+      setSelectedMaterialSlug(customSlug || '');
+    }
+    const resolvedSlug = nextView === 'article-detail' ? (customSlug || selectedArticleSlug) : customSlug;
+    const targetPath = viewToPath(nextView, resolvedSlug);
     if (location.pathname !== targetPath) {
       if (nextView === 'register') {
         const storedRef = localStorage.getItem('pending_referral_code');
@@ -1279,7 +1310,19 @@ export default function App() {
         );
       case 'study-materials':
         return (
-          <StudyMaterialsView user={user} setView={setView} />
+          <StudyMaterialsView
+            user={user}
+            setView={setView}
+            initialSlug={selectedMaterialSlug}
+            onSelectMaterialSlug={(slug) => {
+              const nextSlug = slug || '';
+              setSelectedMaterialSlug(nextSlug);
+              const nextPath = nextSlug ? `/study-materials/${encodeURIComponent(nextSlug)}` : '/study-materials';
+              if (location.pathname !== nextPath) {
+                navigate(nextPath);
+              }
+            }}
+          />
         );
       case 'articles':
         return (

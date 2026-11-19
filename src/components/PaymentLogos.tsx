@@ -193,18 +193,18 @@ export function PaymentMethodLogo({
  */
 export function PaymentPartnersBar() {
   return (
-    <div className="flex flex-wrap items-center justify-center gap-2.5">
-      <div className="h-9 px-3 py-1 bg-white rounded-xl border border-slate-700/50 shadow-sm flex items-center justify-center">
-        <BKashLogo className="h-6 w-auto" />
+    <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2.5">
+      <div className="h-7 sm:h-9 px-2 sm:px-3 py-0.5 sm:py-1 bg-white rounded-lg sm:rounded-xl border border-slate-700/50 shadow-sm flex items-center justify-center">
+        <BKashLogo className="h-4 sm:h-6 w-auto" />
       </div>
-      <div className="h-9 px-3 py-1 bg-white rounded-xl border border-slate-700/50 shadow-sm flex items-center justify-center">
-        <NagadLogo className="h-6 w-auto" />
+      <div className="h-7 sm:h-9 px-2 sm:px-3 py-0.5 sm:py-1 bg-white rounded-lg sm:rounded-xl border border-slate-700/50 shadow-sm flex items-center justify-center">
+        <NagadLogo className="h-4 sm:h-6 w-auto" />
       </div>
-      <div className="h-9 px-3 py-1 bg-white rounded-xl border border-slate-700/50 shadow-sm flex items-center justify-center">
-        <RocketLogo className="h-6 w-auto" />
+      <div className="h-7 sm:h-9 px-2 sm:px-3 py-0.5 sm:py-1 bg-white rounded-lg sm:rounded-xl border border-slate-700/50 shadow-sm flex items-center justify-center">
+        <RocketLogo className="h-4 sm:h-6 w-auto" />
       </div>
-      <div className="h-9 px-3 py-1 bg-white rounded-xl border border-slate-700/50 shadow-sm flex items-center justify-center">
-        <UpayLogo className="h-6 w-auto" />
+      <div className="h-7 sm:h-9 px-2 sm:px-3 py-0.5 sm:py-1 bg-white rounded-lg sm:rounded-xl border border-slate-700/50 shadow-sm flex items-center justify-center">
+        <UpayLogo className="h-4 sm:h-6 w-auto" />
       </div>
     </div>
   );

@@ -22,7 +22,8 @@ import {
   Search,
   ArrowUpDown,
   Filter,
-  Link2
+  Link2,
+  Copy
 } from 'lucide-react';
 import { StudyMaterial, StudyMaterialCategory, StudyMaterialAccessType, StudyMaterialStatus, UserProfile } from '../types';
 import {
@@ -32,7 +33,8 @@ import {
   updateStudyMaterialStatus,
   extractDriveFileId,
   buildDrivePreviewUrl,
-  buildDriveViewUrl
+  buildDriveViewUrl,
+  generateStudyMaterialSlug
 } from '../services/firestoreService';
 import { formatSafeDisplay } from '../lib/dateUtils';
 
@@ -66,6 +68,8 @@ export default function AdminStudyMaterials({ currentUser }: AdminStudyMaterials
 
   // Form Fields
   const [title, setTitle] = useState('');
+  const [slug, setSlug] = useState('');
+  const [isSlugAuto, setIsSlugAuto] = useState(true);
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState<StudyMaterialCategory>('Job Preparation');
   const [driveUrl, setDriveUrl] = useState('');
@@ -73,6 +77,7 @@ export default function AdminStudyMaterials({ currentUser }: AdminStudyMaterials
   const [status, setStatus] = useState<StudyMaterialStatus>('published');
   const [displayOrder, setDisplayOrder] = useState<number>(0);
   const [thumbnailUrl, setThumbnailUrl] = useState('');
+  const [copiedSlugId, setCopiedSlugId] = useState<string | null>(null);
 
   // Extracted drive file ID (live)
   const liveDriveFileId = useMemo(() => {
@@ -101,6 +106,8 @@ export default function AdminStudyMaterials({ currentUser }: AdminStudyMaterials
   const handleOpenAdd = () => {
     setEditingMaterial(null);
     setTitle('');
+    setSlug('');
+    setIsSlugAuto(true);
     setDescription('');
     setCategory('Job Preparation');
     setDriveUrl('');
@@ -115,6 +122,9 @@ export default function AdminStudyMaterials({ currentUser }: AdminStudyMaterials
   const handleOpenEdit = (m: StudyMaterial) => {
     setEditingMaterial(m);
     setTitle(m.title);
+    const existingSlug = m.slug || generateStudyMaterialSlug(m.title);
+    setSlug(existingSlug);
+    setIsSlugAuto(!m.slug);
     setDescription(m.description || '');
     setCategory(m.category);
     setDriveUrl(m.driveUrl);
@@ -126,12 +136,33 @@ export default function AdminStudyMaterials({ currentUser }: AdminStudyMaterials
     setIsModalOpen(true);
   };
 
+  const handleTitleChange = (val: string) => {
+    setTitle(val);
+    if (isSlugAuto) {
+      setSlug(generateStudyMaterialSlug(val));
+    }
+  };
+
+  const handleCopyMaterialUrl = async (m: StudyMaterial) => {
+    const matSlug = m.slug || generateStudyMaterialSlug(m.title) || m.id;
+    const url = `${window.location.origin}/study-materials/${encodeURIComponent(matSlug)}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedSlugId(m.id);
+      showToast('পিডিএফ লিঙ্ক কপি হয়েছে!');
+      setTimeout(() => setCopiedSlugId((prev) => (prev === m.id ? null : prev)), 2500);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
 
     const trimmedTitle = title.trim();
     const trimmedUrl = driveUrl.trim();
+    const trimmedSlug = slug.trim() || generateStudyMaterialSlug(trimmedTitle);
 
     if (!trimmedTitle) {
       setFormError('পিডিএফ বা স্টাডি ম্যাটেরিয়ালের শিরোনাম প্রদান করুন।');
@@ -155,6 +186,7 @@ export default function AdminStudyMaterials({ currentUser }: AdminStudyMaterials
         {
           id: editingMaterial ? editingMaterial.id : undefined,
           title: trimmedTitle,
+          slug: trimmedSlug,
           description: description.trim(),
           category,
           driveUrl: trimmedUrl,
@@ -210,7 +242,8 @@ export default function AdminStudyMaterials({ currentUser }: AdminStudyMaterials
         const q = searchQuery.toLowerCase().trim();
         const matchTitle = m.title?.toLowerCase().includes(q);
         const matchCat = m.category?.toLowerCase().includes(q);
-        if (!matchTitle && !matchCat) return false;
+        const matchSlug = m.slug?.toLowerCase().includes(q);
+        if (!matchTitle && !matchCat && !matchSlug) return false;
       }
       return true;
     });
@@ -333,7 +366,7 @@ export default function AdminStudyMaterials({ currentUser }: AdminStudyMaterials
                     <div className="font-bold text-slate-900 dark:text-white line-clamp-1">
                       {m.title}
                     </div>
-                    <div className="flex items-center gap-2 mt-0.5 text-[11px] text-slate-500">
+                    <div className="flex items-center flex-wrap gap-2 mt-0.5 text-[11px] text-slate-500">
                       <span className="font-medium px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
                         {m.category}
                       </span>
@@ -343,6 +376,21 @@ export default function AdminStudyMaterials({ currentUser }: AdminStudyMaterials
                         </span>
                       ) : (
                         <span className="text-slate-400 text-[10px]">Direct Link</span>
+                      )}
+                      {m.slug && (
+                        <button
+                          type="button"
+                          onClick={() => handleCopyMaterialUrl(m)}
+                          title="কাস্টম URL লিঙ্ক কপি করুন"
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 hover:bg-primary/10 dark:bg-slate-700/70 dark:hover:bg-primary/20 text-slate-600 dark:text-slate-300 hover:text-primary font-mono text-[10px] max-w-[200px] transition-colors cursor-pointer"
+                        >
+                          {copiedSlugId === m.id ? (
+                            <Check className="h-2.5 w-2.5 text-emerald-600 shrink-0" />
+                          ) : (
+                            <Copy className="h-2.5 w-2.5 shrink-0" />
+                          )}
+                          <span className="truncate">/{m.slug}</span>
+                        </button>
                       )}
                     </div>
                   </td>
@@ -457,19 +505,54 @@ export default function AdminStudyMaterials({ currentUser }: AdminStudyMaterials
                 </div>
               )}
 
-              {/* Title */}
-              <div className="space-y-1.5">
-                <label className="font-bold text-slate-800 dark:text-slate-200 flex items-center justify-between">
-                  <span>পিডিএফ শিরোনাম (Title) <span className="text-rose-500">*</span></span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="যেমন: ৪৬তম বিসিএস প্রিলিমিনারি পূর্ণাঙ্গ সিলেবাস"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none"
-                />
+              {/* Title & Custom / Auto Slug */}
+              <div className="space-y-3">
+                <div className="space-y-1.5">
+                  <label className="font-bold text-slate-800 dark:text-slate-200 flex items-center justify-between">
+                    <span>পিডিএফ শিরোনাম (Title) <span className="text-rose-500">*</span></span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={title}
+                    onChange={(e) => handleTitleChange(e.target.value)}
+                    placeholder="যেমন: ৪৬তম বিসিএস প্রিলিমিনারি পূর্ণাঙ্গ সিলেবাস"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                      URL Slug (শিরোনাম থেকে বা কাস্টম লিঙ্ক)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsSlugAuto(true);
+                        setSlug(generateStudyMaterialSlug(title));
+                      }}
+                      className="text-[11px] text-primary hover:underline font-semibold cursor-pointer"
+                    >
+                      টাইটেল থেকে তৈরি করুন
+                    </button>
+                  </div>
+                  <div className="flex items-center rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 overflow-hidden focus-within:ring-2 focus-within:ring-primary/20 focus-within:border-primary">
+                    <span className="px-2.5 py-2 text-[11px] font-mono text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 border-r border-slate-300 dark:border-slate-700 select-none shrink-0">
+                      /study-materials/
+                    </span>
+                    <input
+                      type="text"
+                      value={slug}
+                      onChange={(e) => {
+                        setIsSlugAuto(false);
+                        setSlug(e.target.value.toLowerCase().replace(/\s+/g, '-'));
+                      }}
+                      placeholder="bcs-preliminary-syllabus"
+                      className="flex-1 min-w-0 px-3 py-2 text-xs font-mono text-slate-900 dark:text-white bg-transparent focus:outline-none"
+                    />
+                  </div>
+                </div>
               </div>
 
               {/* Category & Access Type */}

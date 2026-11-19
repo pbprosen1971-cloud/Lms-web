@@ -1838,9 +1838,14 @@ async function startServer() {
 
     app.use(vite.middlewares);
   } else {
-    // Consolidate trailing slashes on article URLs with a single 301 redirect
-    app.get("/article/:slug/", (req, res) => {
-      return res.redirect(301, `/article/${encodeURIComponent(req.params.slug)}`);
+    // Consolidate trailing slashes safely using raw req.path check (avoids Express non-strict loop)
+    app.use((req, res, next) => {
+      if (req.method === "GET" && req.path.length > 1 && req.path.endsWith("/")) {
+        const cleanPath = req.path.replace(/\/+$/, "") || "/";
+        const query = req.url.includes("?") ? req.url.slice(req.url.indexOf("?")) : "";
+        return res.redirect(301, `${cleanPath}${query}`);
+      }
+      next();
     });
 
     // Server-rendered OG/Twitter meta tags for shared article URLs in production
@@ -1877,9 +1882,6 @@ async function startServer() {
     // Explicit route check for pre-rendered static HTML with self-declared canonical header
     SEO_STATIC_ROUTES.forEach((r) => {
       const slugName = r.replace(/^\//, '');
-      app.get(`${r}/`, (_req, res) => {
-        return res.redirect(301, r);
-      });
       app.get(r, (_req, res, next) => {
         const seoFlatFile = path.join(distPath, "_seo", `${slugName}.html`);
         const legacyFile = path.join(distPath, slugName, "index.html");

@@ -2926,6 +2926,32 @@ export function buildDriveViewUrl(fileIdOrUrl: string): string {
 }
 
 /**
+ * Generate a clean URL slug from a PDF / Study Material title.
+ * Supports both English and Bengali characters.
+ */
+export function generateStudyMaterialSlug(title: string): string {
+  if (!title) return '';
+  return title
+    .trim()
+    .toLowerCase()
+    .replace(/[\s\t\n]+/g, '-')
+    .replace(/[।!?,.:;'"“”‘’`~@#$%^&*()_+=\[\]{}|\\/<>]/g, '')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
+/**
+ * Normalize a custom or auto-generated slug.
+ */
+export function normalizeStudyMaterialSlug(rawSlug: string, fallbackTitle: string = ''): string {
+  const candidate = generateStudyMaterialSlug(rawSlug);
+  if (candidate) return candidate;
+  const fromTitle = generateStudyMaterialSlug(fallbackTitle);
+  if (fromTitle) return fromTitle;
+  return '';
+}
+
+/**
  * Fetch Study Materials from Firestore with optional status filter.
  */
 export async function fetchStudyMaterials(publishedOnly: boolean = false): Promise<StudyMaterial[]> {
@@ -2939,7 +2965,12 @@ export async function fetchStudyMaterials(publishedOnly: boolean = false): Promi
     const snap = await getDocs(q);
     const materials: StudyMaterial[] = [];
     snap.forEach((d) => {
-      materials.push({ id: d.id, ...d.data() } as StudyMaterial);
+      const data = d.data();
+      materials.push({
+        id: d.id,
+        ...data,
+        slug: data.slug || generateStudyMaterialSlug(data.title || '') || d.id,
+      } as StudyMaterial);
     });
 
     // Sort by displayOrder ascending, then createdAt descending
@@ -2976,7 +3007,12 @@ export function subscribeToStudyMaterials(
     (snap) => {
       const materials: StudyMaterial[] = [];
       snap.forEach((d) => {
-        materials.push({ id: d.id, ...d.data() } as StudyMaterial);
+        const data = d.data();
+        materials.push({
+          id: d.id,
+          ...data,
+          slug: data.slug || generateStudyMaterialSlug(data.title || '') || d.id,
+        } as StudyMaterial);
       });
 
       materials.sort((a, b) => {
@@ -2998,6 +3034,7 @@ export function subscribeToStudyMaterials(
 
 /**
  * Create or update a Study Material document in /studyMaterials.
+ * Supports custom slug or auto-generated slug from title with collision-free deduplication.
  */
 export async function saveStudyMaterial(
   materialData: Partial<StudyMaterial>,
@@ -3006,9 +3043,36 @@ export async function saveStudyMaterial(
   const materialId = materialData.id || `mat_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
   const driveFileId = materialData.driveFileId || extractDriveFileId(materialData.driveUrl || '');
   const nowStr = new Date().toISOString();
+  const cleanTitle = materialData.title?.trim() || 'Untitled Material';
+
+  let baseSlug = normalizeStudyMaterialSlug(materialData.slug || '', cleanTitle);
+  if (!baseSlug) {
+    baseSlug = `pdf-${Date.now().toString(36)}`;
+  }
+
+  let finalSlug = baseSlug;
+  try {
+    const existingSnap = await getDocs(collection(db, 'studyMaterials'));
+    const usedSlugs = new Set<string>();
+    existingSnap.forEach((d) => {
+      if (d.id !== materialId) {
+        const existingData = d.data();
+        const s = String(existingData.slug || generateStudyMaterialSlug(existingData.title || '') || '').trim().toLowerCase();
+        if (s) usedSlugs.add(s);
+      }
+    });
+    let suffix = 2;
+    while (usedSlugs.has(finalSlug.toLowerCase())) {
+      finalSlug = `${baseSlug}-${suffix}`;
+      suffix++;
+    }
+  } catch {
+    // Keep baseSlug if offline / read skipped
+  }
 
   const payload: Record<string, any> = {
-    title: materialData.title?.trim() || 'Untitled Material',
+    title: cleanTitle,
+    slug: finalSlug,
     description: materialData.description?.trim() || '',
     category: materialData.category || 'Other',
     driveUrl: materialData.driveUrl?.trim() || '',

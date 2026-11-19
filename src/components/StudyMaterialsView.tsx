@@ -29,7 +29,8 @@ import {
   buildDrivePreviewUrl,
   buildDriveDownloadUrl,
   buildDriveViewUrl,
-  recordMaterialAccess
+  recordMaterialAccess,
+  generateStudyMaterialSlug
 } from '../services/firestoreService';
 import { PlexusHeroBackground } from './PlexusHeroBackground';
 import { StudyMaterialGridSkeleton } from './SkeletonLoader';
@@ -37,6 +38,8 @@ import { StudyMaterialGridSkeleton } from './SkeletonLoader';
 interface StudyMaterialsViewProps {
   user: UserProfile | null;
   setView: (view: string) => void;
+  initialSlug?: string;
+  onSelectMaterialSlug?: (slug: string | null) => void;
 }
 
 const CATEGORIES = [
@@ -54,6 +57,7 @@ const DEFAULT_STUDY_MATERIALS: StudyMaterial[] = [
   {
     id: 'mat_bcs_syllabus',
     title: '৪৬তম ও ৪৭তম বিসিএস প্রিলিমিনারি পূর্ণাঙ্গ সিলেবাস ও বিষয়ভিত্তিক নির্দেশিকা',
+    slug: 'bcs-preliminary-syllabus',
     description: 'বাংলাদেশ সরকারি কর্ম কমিশন (BPSC) নির্ধারিত প্রিলিমিনারি পরীক্ষার ২০০ নম্বরের পূর্ণাঙ্গ সিলেবাস ও মানবন্টন নির্দেশিকা।',
     category: 'Syllabus',
     driveUrl: 'https://drive.google.com/file/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/view',
@@ -67,6 +71,7 @@ const DEFAULT_STUDY_MATERIALS: StudyMaterial[] = [
   {
     id: 'mat_math_shortcuts',
     title: 'বিসিএস ও সরকারি চাকরি গণিত শর্টকাট টেকনিক ও পূর্ণাঙ্গ হ্যান্ডনোট',
+    slug: 'math-shortcuts-handnote',
     description: 'পাটিগণিত, বীজগণিত ও জ্যামিতির জটিল অঙ্কগুলো সহজে ১০-১৫ সেকেন্ডে সমাধানের প্রয়োজনীয় সূত্রাবলী ও ব্যাখ্যা।',
     category: 'Notes',
     driveUrl: 'https://drive.google.com/file/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/view',
@@ -80,6 +85,7 @@ const DEFAULT_STUDY_MATERIALS: StudyMaterial[] = [
   {
     id: 'mat_premium_bulletin',
     title: 'স্পেশাল বিসিএস ও ব্যাংক প্রিলিমিনারি সাজেস্টিভ বুলেটিন ও সুপার নোট (২০২৬)',
+    slug: 'special-bcs-bank-bulletin-2026',
     description: 'বিগত ১৫ বছরের প্রশ্ন বিশ্লেষণ এবং সাম্প্রতিক গুরুত্বপূর্ণ সাধারণ জ্ঞান ও আন্তর্জাতিক বিষয়ের শীর্ষ ১০০টি নিশ্চিত প্রশ্নের সুপার নোট।',
     category: 'Suggestion',
     driveUrl: 'https://drive.google.com/file/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/view',
@@ -93,6 +99,7 @@ const DEFAULT_STUDY_MATERIALS: StudyMaterial[] = [
   {
     id: 'mat_job_questions_5yr',
     title: 'বিগত ৫ বছরের বিভিন্ন মন্ত্রণালয় ও অধিদপ্তরের নিয়োগ পরীক্ষার প্রশ্ন সমাধান',
+    slug: 'ministry-job-questions-5-years',
     description: 'খাদ্য অধিদপ্তর, সমাজসেবা, পরিসংখ্যান ও প্রাথমিক সহকারী শিক্ষক নিয়োগ পরীক্ষার ব্যাখ্যাসহ নির্ভুল সমাধান শিট।',
     category: 'Previous Questions',
     driveUrl: 'https://drive.google.com/file/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/view',
@@ -106,7 +113,12 @@ const DEFAULT_STUDY_MATERIALS: StudyMaterial[] = [
 ];
 
 
-export default function StudyMaterialsView({ user, setView }: StudyMaterialsViewProps) {
+export default function StudyMaterialsView({
+  user,
+  setView,
+  initialSlug = '',
+  onSelectMaterialSlug,
+}: StudyMaterialsViewProps) {
   const [materials, setMaterials] = useState<StudyMaterial[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -175,6 +187,27 @@ export default function StudyMaterialsView({ user, setView }: StudyMaterialsView
     return () => unsub();
   }, []);
 
+  // Auto-open or highlight material when visited via /study-materials/:slug
+  useEffect(() => {
+    const cleanSlug = (initialSlug || '').trim().toLowerCase();
+    if (!cleanSlug || loading || materials.length === 0) return;
+
+    const matched = materials.find((m) => {
+      const mSlug = (m.slug || '').trim().toLowerCase();
+      const titleSlug = generateStudyMaterialSlug(m.title || '').toLowerCase();
+      return mSlug === cleanSlug || m.id.toLowerCase() === cleanSlug || titleSlug === cleanSlug;
+    });
+
+    if (matched) {
+      if (matched.accessType !== 'premium' || isUserPremium) {
+        setPreviewMaterial(matched);
+      } else {
+        setShareToast('এই প্রিমিয়াম পিডিএফটি দেখতে প্রিমিয়াম প্যাকেজ সাবস্ক্রাইব করুন।');
+        setTimeout(() => setShareToast(null), 4000);
+      }
+    }
+  }, [initialSlug, loading, materials, isUserPremium]);
+
   // Filtered materials
   const filteredMaterials = useMemo(() => {
     return materials.filter((m) => {
@@ -208,6 +241,8 @@ export default function StudyMaterialsView({ user, setView }: StudyMaterialsView
     }
 
     setPreviewMaterial(m);
+    const matSlug = m.slug || generateStudyMaterialSlug(m.title) || m.id;
+    onSelectMaterialSlug?.(matSlug);
 
     // Record user access history if logged in
     if (user) {
@@ -220,6 +255,11 @@ export default function StudyMaterialsView({ user, setView }: StudyMaterialsView
         driveFileId: m.driveFileId,
       });
     }
+  };
+
+  const handleClosePreview = () => {
+    setPreviewMaterial(null);
+    onSelectMaterialSlug?.(null);
   };
 
   // Handle PDF Download Click
@@ -271,7 +311,8 @@ export default function StudyMaterialsView({ user, setView }: StudyMaterialsView
     // If premium, strictly never share
     if (m.accessType === 'premium') return;
 
-    const shareUrl = `${window.location.origin}/?view=study-materials`;
+    const matSlug = m.slug || generateStudyMaterialSlug(m.title) || m.id;
+    const shareUrl = `${window.location.origin}/study-materials/${encodeURIComponent(matSlug)}`;
     const shareTitle = `মেধা স্টাডি ম্যাটেরিয়াল: ${m.title}`;
     const shareText = `📚 "${m.title}"\nক্যাটাগরি: ${m.category || 'স্টাডি রিসোর্স'}\n\nমেধা পরীক্ষা পোর্টালে এই ফ্রি স্টাডি ম্যাটেরিয়ালটি বিনামূল্যে পড়ুন ও ডাউনলোড করুন:\n${shareUrl}`;
 
@@ -667,7 +708,7 @@ export default function StudyMaterialsView({ user, setView }: StudyMaterialsView
                 </button>
 
                 <button
-                  onClick={() => setPreviewMaterial(null)}
+                  onClick={handleClosePreview}
                   className="p-2 rounded-lg hover:bg-rose-50 text-slate-400 hover:text-rose-600 dark:hover:bg-rose-950/20 transition-all"
                   title="বন্ধ করুন"
                 >

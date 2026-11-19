@@ -217,75 +217,10 @@
     X-Robots-Tag = "noindex, follow"
 
 # ==========================================================
-# TRAILING-SLASH CLEANUP (Single 301 to Canonical Non-Slash)
-# Ensures Netlify never enters directory trailing-slash loops
+# LEGACY / ALIAS ROUTE REDIRECTS (Single-hop 301)
+# Note: Do NOT add "/<route>/" -> "/<route>" rules here; Netlify normalizes
+# trailing slashes before matching and would create a 301 self-redirect loop.
 # ==========================================================
-
-[[redirects]]
-  from = "/live-exam/"
-  to = "/live-exam"
-  status = 301
-  force = true
-
-[[redirects]]
-  from = "/job-questionbank/"
-  to = "/job-questionbank"
-  status = 301
-  force = true
-
-[[redirects]]
-  from = "/all-job-result/"
-  to = "/all-job-result"
-  status = 301
-  force = true
-
-[[redirects]]
-  from = "/study-materials/"
-  to = "/study-materials"
-  status = 301
-  force = true
-
-[[redirects]]
-  from = "/articles/"
-  to = "/articles"
-  status = 301
-  force = true
-
-[[redirects]]
-  from = "/age-calculator/"
-  to = "/age-calculator"
-  status = 301
-  force = true
-
-[[redirects]]
-  from = "/faq/"
-  to = "/faq"
-  status = 301
-  force = true
-
-[[redirects]]
-  from = "/about-us/"
-  to = "/about-us"
-  status = 301
-  force = true
-
-[[redirects]]
-  from = "/contact-us/"
-  to = "/contact-us"
-  status = 301
-  force = true
-
-[[redirects]]
-  from = "/terms-and-conditions/"
-  to = "/terms-and-conditions"
-  status = 301
-  force = true
-
-[[redirects]]
-  from = "/privacy-policy/"
-  to = "/privacy-policy"
-  status = 301
-  force = true
 
 # Common legacy/alias routes -> canonical single-hop 301
 [[redirects]]

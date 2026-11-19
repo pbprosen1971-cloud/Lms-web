@@ -305,6 +305,7 @@ export type StudyMaterialStatus = 'published' | 'draft' | 'hidden';
 export interface StudyMaterial {
   id: string;
   title: string;
+  slug?: string;
   description?: string;
   category: StudyMaterialCategory;
   driveUrl: string;
