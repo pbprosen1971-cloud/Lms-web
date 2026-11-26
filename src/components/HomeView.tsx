@@ -1606,16 +1606,6 @@ export default function HomeView({
                           <span className="text-xs font-bold text-primary bg-primary/10 dark:bg-primary/20 dark:text-emerald-300 border border-primary/20 px-2.5 py-1 rounded-md capitalize">
                             {exam.subject}
                           </span>
-                          {exam.isPremium ? (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-200/90 px-2 py-0.5 rounded-md dark:bg-amber-950/70 dark:text-amber-300 dark:border-amber-800 uppercase">
-                              <Lock className="h-2.5 w-2.5" />
-                              Premium
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200/90 px-2 py-0.5 rounded-md dark:bg-emerald-950/70 dark:text-emerald-300 dark:border-emerald-800 uppercase">
-                              Free
-                            </span>
-                          )}
                           {isExamSubmitted(exam.id) && (
                             <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-800 bg-emerald-100 border border-emerald-300 px-2 py-0.5 rounded-md dark:bg-emerald-950/80 dark:text-emerald-300 dark:border-emerald-700">
                               <CheckCircle2 className="h-2.5 w-2.5" />

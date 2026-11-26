@@ -279,25 +279,25 @@ export default function Footer({ setView, setSelectedExam, exams }: FooterProps)
                 <a href="/" onClick={(e) => { e.preventDefault(); setView('home'); }} className="hover:text-primary transition-colors duration-200 block">হোম পেজ</a>
               </li>
               <li>
-                <a href="/all-job-result" onClick={(e) => { e.preventDefault(); setView('job-result'); }} className="hover:text-emerald-400 text-emerald-300 font-semibold transition-colors duration-200 block">🏆 চাকরি পরীক্ষার ফলাফল</a>
+                <a href="/all-job-result" onClick={(e) => { e.preventDefault(); setView('job-result'); }} className="hover:text-emerald-400 text-emerald-300 font-semibold transition-colors duration-200 block">চাকরি পরীক্ষার ফলাফল</a>
               </li>
               <li>
-                <a href="/study-materials" onClick={(e) => { e.preventDefault(); setView('study-materials'); }} className="hover:text-primary transition-colors duration-200 block">📚 স্টাডি ম্যাটেরিয়ালস</a>
+                <a href="/study-materials" onClick={(e) => { e.preventDefault(); setView('study-materials'); }} className="hover:text-primary transition-colors duration-200 block">স্টাডি ম্যাটেরিয়ালস</a>
               </li>
               <li>
-                <a href="/articles" onClick={(e) => { e.preventDefault(); setView('articles'); }} className="hover:text-emerald-400 text-slate-300 font-medium transition-colors duration-200 block">📰 আর্টিকেল ও গাইডলাইন</a>
+                <a href="/articles" onClick={(e) => { e.preventDefault(); setView('articles'); }} className="hover:text-emerald-400 text-slate-300 font-medium transition-colors duration-200 block">আর্টিকেল ও গাইডলাইন</a>
               </li>
               <li>
-                <a href="/live-exam" onClick={(e) => { e.preventDefault(); setView('live-exam'); }} className="hover:text-primary transition-colors duration-200 block">🎯 লাইভ মডেল টেস্ট</a>
+                <a href="/live-exam" onClick={(e) => { e.preventDefault(); setView('live-exam'); }} className="hover:text-primary transition-colors duration-200 block">লাইভ মডেল টেস্ট</a>
               </li>
               <li>
-                <a href="/job-questionbank" onClick={(e) => { e.preventDefault(); setView('job-questionbank'); }} className="hover:text-primary transition-colors duration-200 block">📖 জব প্রশ্নব্যাংক</a>
+                <a href="/job-questionbank" onClick={(e) => { e.preventDefault(); setView('job-questionbank'); }} className="hover:text-primary transition-colors duration-200 block">জব প্রশ্নব্যাংক</a>
               </li>
               <li>
-                <a href="/age-calculator" onClick={(e) => { e.preventDefault(); setView('age-calculator'); }} className="hover:text-primary transition-colors duration-200 block">⏱️ চাকরির বয়স ক্যালকুলেটর</a>
+                <a href="/age-calculator" onClick={(e) => { e.preventDefault(); setView('age-calculator'); }} className="hover:text-primary transition-colors duration-200 block">চাকরির বয়স ক্যালকুলেটর</a>
               </li>
               <li>
-                <a href="/daily-practice" onClick={(e) => { e.preventDefault(); setView('daily-practice'); }} className="hover:text-primary transition-colors duration-200 block">📝 দৈনিক প্র্যাকটিস</a>
+                <a href="/daily-practice" onClick={(e) => { e.preventDefault(); setView('daily-practice'); }} className="hover:text-primary transition-colors duration-200 block">দৈনিক প্র্যাকটিস</a>
               </li>
               <li>
                 <a
@@ -307,7 +307,7 @@ export default function Footer({ setView, setSelectedExam, exams }: FooterProps)
                   className="hover:text-emerald-400 text-emerald-400/90 font-medium transition-colors duration-200 inline-flex items-center gap-1.5 group"
                   title="Exam Routine - মেধা এক্সাম অফিসিয়াল ফেসবুক পেজ"
                 >
-                  <span>📅 Exam Routine</span>
+                  <span>Exam Routine</span>
                   <ExternalLink className="h-3 w-3 opacity-70 group-hover:opacity-100 transition-opacity" />
                 </a>
               </li>
@@ -315,7 +315,7 @@ export default function Footer({ setView, setSelectedExam, exams }: FooterProps)
                 <button onClick={() => setView('dashboard')} className="hover:text-primary transition-colors duration-200 text-left">স্টুডেন্ট ড্যাশবোর্ড</button>
               </li>
               <li>
-                <button onClick={() => setView('referral')} className="hover:text-amber-400 text-amber-400/90 font-medium transition-colors duration-200 text-left">🎁 রেফারেল প্রোগ্রাম</button>
+                <button onClick={() => setView('referral')} className="hover:text-amber-400 text-amber-400/90 font-medium transition-colors duration-200 text-left">রেফারেল প্রোগ্রাম</button>
               </li>
             </ul>
           </div>
