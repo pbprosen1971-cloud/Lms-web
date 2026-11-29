@@ -7,7 +7,7 @@ import { Exam, LeaderboardUser, MinistryQuestionBank, Review, SubjectStats } fro
 
 export const SUBJECTS: SubjectStats[] = [
   {
-    subject: 'বাংলা',
+    subject: 'বাংলা সাহিত্য',
     examsCount: 24,
     questionsCount: 480,
     iconName: 'BookOpen',
@@ -35,7 +35,7 @@ export const SUBJECTS: SubjectStats[] = [
     colorClass: 'from-rose-500/10 to-rose-500/20 text-rose-600 dark:text-rose-400',
   },
   {
-    subject: 'আন্তর্জাতিক সাধারন জ্ঞান',
+    subject: 'আন্তর্জাতিক বিষয়াবলি-GK',
     examsCount: 10,
     questionsCount: 200,
     iconName: 'Globe',
@@ -261,7 +261,7 @@ export const INITIAL_EXAMS: Exam[] = [
   {
     id: 'exam-4',
     title: 'বিশ্ব পরিচিতি ও সাধারণ জ্ঞান (General Knowledge) মডেল টেস্ট',
-    subject: 'আন্তর্জাতিক সাধারন জ্ঞান',
+    subject: 'আন্তর্জাতিক বিষয়াবলি-GK',
     durationMinutes: 10,
     totalQuestions: 6,
     totalMarks: 6,

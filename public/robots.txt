@@ -1,5 +1,5 @@
 # robots.txt for Medha Exam (Job Exam Portal)
-# Optimized for Google Search, Bing, and AI Search Engines (ChatGPT, Perplexity, Claude, Gemini)
+# Optimized for Google Search, Bing, and AI Search Engines (ChatGPT Search, Perplexity, Claude, Gemini, Apple Intelligence)
 
 User-agent: Googlebot
 Allow: /
@@ -31,9 +31,13 @@ Disallow: /admin
 Disallow: /api/
 Disallow: /profile
 Disallow: /dashboard
+Disallow: /exam
+Disallow: /result
 
 User-agent: ChatGPT-User
 Allow: /
+Disallow: /admin
+Disallow: /api/
 
 User-agent: OAI-SearchBot
 Allow: /
@@ -41,26 +45,75 @@ Disallow: /admin
 Disallow: /api/
 Disallow: /profile
 Disallow: /dashboard
+Disallow: /exam
+Disallow: /result
 
-# Perplexity AI Crawler
+# Perplexity AI Search & Answer Crawlers
 User-agent: PerplexityBot
 Allow: /
 Disallow: /admin
 Disallow: /api/
 Disallow: /profile
 Disallow: /dashboard
+Disallow: /exam
+Disallow: /result
 
-# Anthropic Claude Crawler
+User-agent: Perplexity-User
+Allow: /
+Disallow: /admin
+Disallow: /api/
+
+# Anthropic Claude Crawlers & Search Bots
 User-agent: ClaudeBot
 Allow: /
 Disallow: /admin
 Disallow: /api/
 Disallow: /profile
 Disallow: /dashboard
+Disallow: /exam
+Disallow: /result
 
-# Google AI & Gemini Crawler
+User-agent: Claude-SearchBot
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /profile
+Disallow: /dashboard
+
+User-agent: Claude-User
+Allow: /
+Disallow: /admin
+Disallow: /api/
+
+# Google AI, Gemini & AI Overviews
 User-agent: Google-Extended
 Allow: /
+Disallow: /admin
+Disallow: /api/
+
+# Apple Search & Apple Intelligence
+User-agent: Applebot
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /profile
+Disallow: /dashboard
+
+User-agent: Applebot-Extended
+Allow: /
+Disallow: /admin
+Disallow: /api/
+
+# DuckDuckGo AI / Meta AI Search
+User-agent: DuckAssistBot
+Allow: /
+Disallow: /admin
+Disallow: /api/
+
+User-agent: Meta-ExternalAgent
+Allow: /
+Disallow: /admin
+Disallow: /api/
 
 # Microsoft Bing Crawler
 User-agent: bingbot
@@ -90,5 +143,7 @@ Disallow: /delete-account
 Disallow: /exam
 Disallow: /result
 
-# Sitemap location
+# Sitemap & AI Knowledge Context
 Sitemap: https://medhaexam.site/sitemap.xml
+# LLMs.txt: https://medhaexam.site/llms.txt
+# LLMs-Full.txt: https://medhaexam.site/llms-full.txt

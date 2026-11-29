@@ -5,8 +5,9 @@
 
 import React from 'react';
 import { Mail, Phone, MapPin, Facebook, Youtube, ShieldCheck, CreditCard, ExternalLink } from 'lucide-react';
-import { Exam } from '../types';
+import { Exam, PlatformSettings } from '../types';
 import { INITIAL_EXAMS } from '../data';
+import { DEFAULT_PLATFORM_SETTINGS } from '../services/platformSettingsService';
 import PaymentPartnersBar from './PaymentLogos';
 import MedhaLogo from './MedhaLogo';
 
@@ -14,9 +15,13 @@ interface FooterProps {
   setView: (view: string) => void;
   setSelectedExam?: (exam: Exam) => void;
   exams?: Exam[];
+  platformSettings?: PlatformSettings;
 }
 
-export default function Footer({ setView, setSelectedExam, exams }: FooterProps) {
+export default function Footer({ setView, setSelectedExam, exams, platformSettings }: FooterProps) {
+  const ps = platformSettings || DEFAULT_PLATFORM_SETTINGS;
+  const displaySiteName = ps.siteName || 'মেধা এক্সাম';
+  const phoneDigits = (ps.helplinePhone || '01873423847').replace(/[^+\d]/g, '');
   const displayExams = (exams && exams.length > 0 ? exams : INITIAL_EXAMS);
   const liveExams = displayExams.filter((e) => e.status === 'live').slice(0, 5);
 
@@ -205,10 +210,10 @@ export default function Footer({ setView, setSelectedExam, exams }: FooterProps)
               <div className="rounded-xl overflow-hidden shadow-md shadow-[#00a854]/25">
                 <MedhaLogo className="h-9 w-9" withBackground />
               </div>
-              <span className="font-bold text-lg text-white">মেধা এক্সাম</span>
+              <span className="font-bold text-lg text-white">{displaySiteName}</span>
             </div>
             <p className="text-sm text-slate-400 leading-relaxed">
-              মেধা এক্সাম একটি প্রফেশনাল ও শিক্ষার্থী বান্ধব অনলাইন MCQ প্রস্তুতি মূল্যায়ন প্ল্যাটফর্ম। BCS, ব্যাংক এবং ১৩ - ২০ তম গ্রেড MCQ পরীক্ষার সেরা প্রস্তুতির জন্য।
+              {displaySiteName} একটি প্রফেশনাল ও শিক্ষার্থী বান্ধব অনলাইন MCQ প্রস্তুতি মূল্যায়ন প্ল্যাটফর্ম। BCS, ব্যাংক এবং ১৩ - ২০ তম গ্রেড MCQ পরীক্ষার সেরা প্রস্তুতির জন্য।
             </p>
             <div className="text-xs text-slate-300 font-medium pt-1 flex items-center gap-1.5 flex-wrap">
               <span className="text-slate-400">Founder & Developer:</span>
@@ -224,50 +229,58 @@ export default function Footer({ setView, setSelectedExam, exams }: FooterProps)
               </a>
             </div>
             <div className="flex space-x-3 pt-2">
-              <a
-                href="https://www.facebook.com/medhaexam"
-                target="_blank"
-                rel="noopener noreferrer"
-                title="মেধা এক্সাম ফেসবুক পেজ"
-                aria-label="Medha Exam Facebook Page"
-                className="p-2.5 bg-slate-800/80 text-slate-300 hover:bg-[#1877F2] hover:text-white hover:scale-110 hover:shadow-lg hover:shadow-[#1877F2]/30 active:scale-95 rounded-xl transition-all duration-300 transform border border-slate-700/50 hover:border-transparent flex items-center justify-center group"
-              >
-                <Facebook className="h-4 w-4 transition-transform duration-300 group-hover:scale-110" />
-              </a>
-              <a
-                href="https://t.me/Medhaexam"
-                target="_blank"
-                rel="noopener noreferrer"
-                title="মেধা এক্সাম টেলিগ্রাম চ্যানেল"
-                aria-label="Medha Exam Telegram"
-                className="p-2.5 bg-slate-800/80 text-slate-300 hover:bg-[#229ED9] hover:text-white hover:scale-110 hover:shadow-lg hover:shadow-[#229ED9]/30 active:scale-95 rounded-xl transition-all duration-300 transform border border-slate-700/50 hover:border-transparent flex items-center justify-center group"
-              >
-                <svg className="w-4 h-4 fill-current transition-transform duration-300 group-hover:scale-110" viewBox="0 0 24 24">
-                  <path d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0zm5.894 8.221l-1.97 9.28c-.145.658-.537.818-1.084.508l-3-2.21-1.446 1.394c-.16.16-.295.295-.605.295l.213-3.053 5.56-5.023c.242-.213-.054-.333-.373-.121l-6.871 4.326-2.962-.924c-.643-.204-.657-.643.136-.953l11.57-4.458c.538-.196 1.006.128.832.943z" />
-                </svg>
-              </a>
-              <a
-                href="https://wa.me/message/CMBTDT2F7TBNB1"
-                target="_blank"
-                rel="noopener noreferrer"
-                title="WhatsApp সাপোর্ট (01873-423847)"
-                aria-label="WhatsApp Support"
-                className="p-2.5 bg-slate-800/80 text-slate-300 hover:bg-[#25D366] hover:text-white hover:scale-110 hover:shadow-lg hover:shadow-[#25D366]/30 active:scale-95 rounded-xl transition-all duration-300 transform border border-slate-700/50 hover:border-transparent flex items-center justify-center group"
-              >
-                <svg className="w-4 h-4 fill-current transition-transform duration-300 group-hover:scale-110" viewBox="0 0 24 24">
-                  <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981zm11.387-5.464c-.074-.124-.272-.198-.57-.347-.297-.149-1.758-.868-2.031-.967-.272-.099-.47-.149-.669.149-.198.297-.768.967-.941 1.165-.173.198-.347.223-.644.074-.297-.149-1.255-.462-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.521.151-.172.2-.296.3-.495.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.095 3.2 5.076 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414z" />
-                </svg>
-              </a>
-              <a
-                href="https://www.youtube.com/channel/UCeEFIEQjlsNHJTz4ZY-_WvA"
-                target="_blank"
-                rel="noopener noreferrer"
-                title="YouTube চ্যানেল"
-                aria-label="YouTube Channel"
-                className="p-2.5 bg-slate-800/80 text-slate-300 hover:bg-[#FF0000] hover:text-white hover:scale-110 hover:shadow-lg hover:shadow-[#FF0000]/30 active:scale-95 rounded-xl transition-all duration-300 transform border border-slate-700/50 hover:border-transparent flex items-center justify-center group"
-              >
-                <Youtube className="h-4 w-4 transition-transform duration-300 group-hover:scale-110" />
-              </a>
+              {ps.facebookUrl && (
+                <a
+                  href={ps.facebookUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={`${displaySiteName} ফেসবুক পেজ`}
+                  aria-label="Facebook Page"
+                  className="p-2.5 bg-slate-800/80 text-slate-300 hover:bg-[#1877F2] hover:text-white hover:scale-110 hover:shadow-lg hover:shadow-[#1877F2]/30 active:scale-95 rounded-xl transition-all duration-300 transform border border-slate-700/50 hover:border-transparent flex items-center justify-center group"
+                >
+                  <Facebook className="h-4 w-4 transition-transform duration-300 group-hover:scale-110" />
+                </a>
+              )}
+              {ps.telegramUrl && (
+                <a
+                  href={ps.telegramUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={`${displaySiteName} টেলিগ্রাম চ্যানেল`}
+                  aria-label="Telegram"
+                  className="p-2.5 bg-slate-800/80 text-slate-300 hover:bg-[#229ED9] hover:text-white hover:scale-110 hover:shadow-lg hover:shadow-[#229ED9]/30 active:scale-95 rounded-xl transition-all duration-300 transform border border-slate-700/50 hover:border-transparent flex items-center justify-center group"
+                >
+                  <svg className="w-4 h-4 fill-current transition-transform duration-300 group-hover:scale-110" viewBox="0 0 24 24">
+                    <path d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0zm5.894 8.221l-1.97 9.28c-.145.658-.537.818-1.084.508l-3-2.21-1.446 1.394c-.16.16-.295.295-.605.295l.213-3.053 5.56-5.023c.242-.213-.054-.333-.373-.121l-6.871 4.326-2.962-.924c-.643-.204-.657-.643.136-.953l11.57-4.458c.538-.196 1.006.128.832.943z" />
+                  </svg>
+                </a>
+              )}
+              {ps.whatsappUrl && (
+                <a
+                  href={ps.whatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={`WhatsApp সাপোর্ট (${ps.helplinePhone || '01873-423847'})`}
+                  aria-label="WhatsApp Support"
+                  className="p-2.5 bg-slate-800/80 text-slate-300 hover:bg-[#25D366] hover:text-white hover:scale-110 hover:shadow-lg hover:shadow-[#25D366]/30 active:scale-95 rounded-xl transition-all duration-300 transform border border-slate-700/50 hover:border-transparent flex items-center justify-center group"
+                >
+                  <svg className="w-4 h-4 fill-current transition-transform duration-300 group-hover:scale-110" viewBox="0 0 24 24">
+                    <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981zm11.387-5.464c-.074-.124-.272-.198-.57-.347-.297-.149-1.758-.868-2.031-.967-.272-.099-.47-.149-.669.149-.198.297-.768.967-.941 1.165-.173.198-.347.223-.644.074-.297-.149-1.255-.462-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.521.151-.172.2-.296.3-.495.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.095 3.2 5.076 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414z" />
+                  </svg>
+                </a>
+              )}
+              {ps.youtubeUrl && (
+                <a
+                  href={ps.youtubeUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="YouTube চ্যানেল"
+                  aria-label="YouTube Channel"
+                  className="p-2.5 bg-slate-800/80 text-slate-300 hover:bg-[#FF0000] hover:text-white hover:scale-110 hover:shadow-lg hover:shadow-[#FF0000]/30 active:scale-95 rounded-xl transition-all duration-300 transform border border-slate-700/50 hover:border-transparent flex items-center justify-center group"
+                >
+                  <Youtube className="h-4 w-4 transition-transform duration-300 group-hover:scale-110" />
+                </a>
+              )}
             </div>
           </div>
 
@@ -299,18 +312,20 @@ export default function Footer({ setView, setSelectedExam, exams }: FooterProps)
               <li>
                 <a href="/daily-practice" onClick={(e) => { e.preventDefault(); setView('daily-practice'); }} className="hover:text-primary transition-colors duration-200 block">দৈনিক প্র্যাকটিস</a>
               </li>
-              <li>
-                <a
-                  href="https://www.facebook.com/medhaexam"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hover:text-emerald-400 text-emerald-400/90 font-medium transition-colors duration-200 inline-flex items-center gap-1.5 group"
-                  title="Exam Routine - মেধা এক্সাম অফিসিয়াল ফেসবুক পেজ"
-                >
-                  <span>Exam Routine</span>
-                  <ExternalLink className="h-3 w-3 opacity-70 group-hover:opacity-100 transition-opacity" />
-                </a>
-              </li>
+              {ps.facebookUrl && (
+                <li>
+                  <a
+                    href={ps.facebookUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hover:text-emerald-400 text-emerald-400/90 font-medium transition-colors duration-200 inline-flex items-center gap-1.5 group"
+                    title={`Exam Routine - ${displaySiteName} অফিসিয়াল ফেসবুক পেজ`}
+                  >
+                    <span>Exam Routine</span>
+                    <ExternalLink className="h-3 w-3 opacity-70 group-hover:opacity-100 transition-opacity" />
+                  </a>
+                </li>
+              )}
               <li>
                 <button onClick={() => setView('dashboard')} className="hover:text-primary transition-colors duration-200 text-left">স্টুডেন্ট ড্যাশবোর্ড</button>
               </li>
@@ -368,19 +383,21 @@ export default function Footer({ setView, setSelectedExam, exams }: FooterProps)
             <h3 className="text-white font-semibold text-sm tracking-wider uppercase mb-4">যোগাযোগ</h3>
             <div className="flex items-start gap-2.5">
               <MapPin className="h-4.5 w-4.5 text-primary shrink-0" />
-              <span>মাদারীপুর, ঢাকা, বাংলাদেশ</span>
+              <span>{ps.officeAddress || 'মাদারীপুর, ঢাকা, বাংলাদেশ'}</span>
             </div>
             <div className="flex items-center gap-2.5">
               <Phone className="h-4.5 w-4.5 text-primary shrink-0" />
               <span>
-                <a href="tel:01873423847" className="hover:text-emerald-400 transition-colors">
-                  01873-423847
+                <a href={`tel:${phoneDigits}`} className="hover:text-emerald-400 transition-colors">
+                  {ps.helplinePhone || '01873-423847'}
                 </a>
               </span>
             </div>
             <div className="flex items-center gap-2.5">
               <Mail className="h-4.5 w-4.5 text-primary shrink-0" />
-              <span>support@medhaexam.com</span>
+              <a href={`mailto:${ps.supportEmail || 'support@medhaexam.com'}`} className="hover:text-emerald-400 transition-colors">
+                {ps.supportEmail || 'support@medhaexam.com'}
+              </a>
             </div>
             <div className="pt-2 flex items-center gap-2 text-xs text-emerald-400">
               <ShieldCheck className="h-4 w-4 shrink-0" />
@@ -404,7 +421,7 @@ export default function Footer({ setView, setSelectedExam, exams }: FooterProps)
         </div>
 
         <div className="border-t border-slate-800 mt-8 pt-6 flex flex-col md:flex-row justify-between items-center text-xs text-slate-500 gap-4">
-          <p>© ২০২৬ মেধা এক্সাম। সর্বস্বত্ব সংরক্ষিত। <span className="hidden sm:inline">|</span> <span className="text-slate-400">Founder & Developer: <a href="https://www.facebook.com/prosenjitbiswas47" target="_blank" rel="noopener noreferrer" className="hover:text-primary underline">Prosenjit Biswas</a></span></p>
+          <p>© ২০২৬ {displaySiteName}। সর্বস্বত্ব সংরক্ষিত। <span className="hidden sm:inline">|</span> <span className="text-slate-400">Founder & Developer: <a href="https://www.facebook.com/prosenjitbiswas47" target="_blank" rel="noopener noreferrer" className="hover:text-primary underline">Prosenjit Biswas</a></span></p>
           <div className="flex flex-wrap items-center gap-4 sm:gap-6">
             <button
               onClick={() => setView('privacy-policy')}

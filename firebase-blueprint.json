@@ -313,6 +313,181 @@
         "dateCreated": { "type": "string" }
       },
       "required": ["ministryName", "title", "questions"]
+    },
+    "jobExamCourses": {
+      "title": "jobExamCourses",
+      "description": "Paid Job Exam Batch courses managed by Admin",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "slug": { "type": "string" },
+        "fee": { "type": "number" },
+        "bannerUrl": { "type": "string" },
+        "description": { "type": "string" },
+        "totalExamsCount": { "type": "number" },
+        "targetPosts": { "type": "array", "items": { "type": "string" } },
+        "marksDistribution": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "subject": { "type": "string" },
+              "marks": { "type": "string" },
+              "syllabusTopics": { "type": "string", "maxLength": 500 }
+            }
+          }
+        },
+        "couponCode": { "type": "string", "maxLength": 40 },
+        "couponDiscountPercent": { "type": "number" },
+        "status": { "type": "string", "enum": ["draft", "published"] },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "createdBy": { "type": "string" }
+      },
+      "required": ["id", "title", "fee", "bannerUrl", "status"]
+    },
+    "jobExamTests": {
+      "title": "jobExamTests",
+      "description": "Course-wise standalone MCQ exams inside Job Exam Batch",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "courseId": { "type": "string" },
+        "title": { "type": "string" },
+        "durationMinutes": { "type": "number" },
+        "marksPerQuestion": { "type": "number" },
+        "negativeMark": { "type": "number" },
+        "totalQuestions": { "type": "number" },
+        "totalMarks": { "type": "number" },
+        "status": { "type": "string", "enum": ["draft", "published"] },
+        "order": { "type": "number" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "courseId", "title", "durationMinutes", "marksPerQuestion", "negativeMark", "status"]
+    },
+    "jobExamQuestions": {
+      "title": "jobExamQuestions",
+      "description": "Exam questions without answer keys (answer keys kept in jobExamAnswerKeys)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "courseId": { "type": "string" },
+        "examId": { "type": "string" },
+        "questionText": { "type": "string" },
+        "subject": { "type": "string" },
+        "options": { "type": "array", "items": { "type": "string" } },
+        "questionNumber": { "type": "number" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "courseId", "examId", "questionText", "subject", "options"]
+    },
+    "jobExamAnswerKeys": {
+      "title": "jobExamAnswerKeys",
+      "description": "Protected exam answer keys and explanations unlocked only after attempt submission",
+      "type": "object",
+      "properties": {
+        "examId": { "type": "string" },
+        "courseId": { "type": "string" },
+        "answers": { "type": "object" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["examId", "courseId", "answers"]
+    },
+    "jobExamPurchases": {
+      "title": "jobExamPurchases",
+      "description": "Course manual mobile banking purchase requests and verification status",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "courseId": { "type": "string" },
+        "courseTitle": { "type": "string" },
+        "amount": { "type": "number" },
+        "originalAmount": { "type": "number" },
+        "couponCode": { "type": "string", "maxLength": 40 },
+        "discountPercent": { "type": "number" },
+        "paymentMethod": { "type": "string" },
+        "transactionId": { "type": "string" },
+        "senderNumber": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "userId", "courseId", "amount", "paymentMethod", "transactionId", "senderNumber", "status"]
+    },
+    "jobExamEnrollments": {
+      "title": "jobExamEnrollments",
+      "description": "Admin-approved course access records keyed by userId_courseId",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "courseId": { "type": "string" },
+        "purchaseId": { "type": "string" },
+        "status": { "type": "string", "enum": ["active", "revoked"] },
+        "grantedAt": { "type": "string" },
+        "grantedBy": { "type": "string" }
+      },
+      "required": ["id", "userId", "courseId", "purchaseId", "status"]
+    },
+    "jobExamAttempts": {
+      "title": "jobExamAttempts",
+      "description": "Job Exam Batch standalone student exam attempts and negative-marked scores",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "courseId": { "type": "string" },
+        "examId": { "type": "string" },
+        "examTitle": { "type": "string" },
+        "attemptDate": { "type": "string" },
+        "totalQuestions": { "type": "number" },
+        "correctAnswers": { "type": "number" },
+        "wrongAnswers": { "type": "number" },
+        "unansweredQuestions": { "type": "number" },
+        "positiveMarks": { "type": "number" },
+        "negativeMarks": { "type": "number" },
+        "finalScore": { "type": "number" },
+        "status": { "type": "string", "enum": ["grading", "completed"] }
+      },
+      "required": ["id", "userId", "courseId", "examId", "examTitle", "attemptDate", "status"]
+    },
+    "platformConfig": {
+      "title": "platformConfig",
+      "description": "Admin-only global platform settings covering maintenance mode, branding, default theme, custom SEO metadata, support/social links, and welcome popup banner",
+      "type": "object",
+      "properties": {
+        "maintenanceMode": { "type": "boolean" },
+        "maintenanceTitle": { "type": "string", "maxLength": 160 },
+        "maintenanceMessage": { "type": "string", "maxLength": 1000 },
+        "siteName": { "type": "string", "maxLength": 100 },
+        "siteTagline": { "type": "string", "maxLength": 160 },
+        "defaultTheme": { "type": "string", "enum": ["light", "dark"] },
+        "seoTitle": { "type": "string", "maxLength": 160 },
+        "seoDescription": { "type": "string", "maxLength": 400 },
+        "whatsappUrl": { "type": "string", "maxLength": 300 },
+        "telegramUrl": { "type": "string", "maxLength": 300 },
+        "facebookUrl": { "type": "string", "maxLength": 300 },
+        "youtubeUrl": { "type": "string", "maxLength": 300 },
+        "supportEmail": { "type": "string", "maxLength": 160 },
+        "helplinePhone": { "type": "string", "maxLength": 40 },
+        "officeAddress": { "type": "string", "maxLength": 200 },
+        "welcomePopupEnabled": { "type": "boolean" },
+        "welcomePopupBadge": { "type": "string", "maxLength": 60 },
+        "welcomePopupTitle": { "type": "string", "maxLength": 160 },
+        "welcomePopupMessage": { "type": "string", "maxLength": 600 },
+        "welcomePopupImageUrl": { "type": "string", "maxLength": 500 },
+        "welcomePopupImageSize": { "type": "string", "enum": ["square", "landscape", "portrait"] },
+        "welcomePopupCtaText": { "type": "string", "maxLength": 80 },
+        "welcomePopupCtaLink": { "type": "string", "maxLength": 300 },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "updatedBy": { "type": "string", "maxLength": 160 }
+      },
+      "required": ["maintenanceMode", "siteName", "defaultTheme"]
     }
   },
   "firestore": {
@@ -343,6 +518,39 @@
     "/wrongQuestions/{userId}/questions/{questionId}": {
       "schema": "wrongQuestions",
       "description": "User specific wrong questions collection scoped to request.auth.uid"
+    },
+    "/jobExamCourses/{courseId}": {
+      "schema": "jobExamCourses",
+      "description": "Job Exam Batch paid courses (published readable publicly, drafts admin-only)"
+    },
+    "/jobExamTests/{examId}": {
+      "schema": "jobExamTests",
+      "description": "Course-wise standalone exams in Job Exam Batch"
+    },
+    "/jobExamQuestions/{questionId}": {
+      "schema": "jobExamQuestions",
+      "description": "Exam questions readable only by approved course purchasers and admin"
+    },
+    "/jobExamAnswerKeys/{examId}": {
+      "schema": "jobExamAnswerKeys",
+      "description": "Answer keys and explanations protected until attempt submission"
+    },
+    "/jobExamPurchases/{purchaseId}": {
+      "schema": "jobExamPurchases",
+      "description": "Manual mobile banking course purchase requests"
+    },
+    "/jobExamEnrollments/{enrollmentId}": {
+      "schema": "jobExamEnrollments",
+      "description": "Admin-approved active course access records"
+    },
+    "/jobExamAttempts/{attemptId}": {
+      "schema": "jobExamAttempts",
+      "description": "Student attempts and negative-marking scorecards for Job Exam Batch"
+    },
+    "/siteSettings/platformConfig": {
+      "schema": "platformConfig",
+      "description": "Global platform configuration editable and deletable strictly by verified Admin"
     }
   }
 }
+

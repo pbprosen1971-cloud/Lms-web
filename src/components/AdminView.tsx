@@ -47,6 +47,7 @@ import {
   Award,
   ChevronLeft,
   ChevronRight,
+  Briefcase,
 } from 'lucide-react';
 import {
   Exam,
@@ -58,6 +59,7 @@ import {
   UpcomingExamSettings,
   UpcomingExamDoc,
   ExamQuestionDoc,
+  PlatformSettings,
 } from '../types';
 import { onSnapshot, collection, doc, deleteDoc, setDoc } from 'firebase/firestore';
 import { onAuthStateChanged, signInWithPopup, GoogleAuthProvider } from 'firebase/auth';
@@ -115,6 +117,8 @@ import QuestionManagementView from './QuestionManagementView';
 import { AdminQuestionBankView } from './AdminQuestionBankView';
 import AdminJobResultManagement from './AdminJobResultManagement';
 import AdminArticleManagement from './AdminArticleManagement';
+import AdminJobExamBatchManager from './AdminJobExamBatchManager';
+import AdminPlatformSettingsTab from './AdminPlatformSettingsTab';
 
 const formatBanglaDateTime = (dateTimeStr: string) => {
   if (!dateTimeStr) return '';
@@ -148,14 +152,15 @@ interface AdminViewProps {
   currentUser?: UserProfile | null;
   upcomingExamSettings?: UpcomingExamSettings | null;
   onSaveUpcomingExamSettings?: (settings: UpcomingExamSettings) => Promise<void> | void;
+  platformSettings?: PlatformSettings;
 }
 
 const SUBJECT_OPTIONS = [
-  'বাংলা',
+  'বাংলা সাহিত্য',
   'ইংরেজি',
   'গণিত',
   'বাংলাদেশ বিষয়াবলি -GK',
-  'আন্তর্জাতিক সাধারন জ্ঞান',
+  'আন্তর্জাতিক বিষয়াবলি-GK',
   'ICT',
   'বিজ্ঞান',
   'বাংলা ব্যাকরণ',
@@ -178,8 +183,9 @@ export default function AdminView({
   currentUser,
   upcomingExamSettings,
   onSaveUpcomingExamSettings,
+  platformSettings,
 }: AdminViewProps) {
-  const [activeTab, setActiveTab] = useState<'analytics' | 'students' | 'results' | 'create_exam' | 'questions' | 'question_management' | 'settings' | 'upcoming_exams' | 'live_archived_exams' | 'google_sheets' | 'referral_leaderboard' | 'study_materials' | 'payments' | 'notifications' | 'csv_diagnostics' | 'job_results' | 'articles'>('analytics');
+  const [activeTab, setActiveTab] = useState<'analytics' | 'students' | 'results' | 'create_exam' | 'questions' | 'question_management' | 'settings' | 'upcoming_exams' | 'live_archived_exams' | 'google_sheets' | 'referral_leaderboard' | 'study_materials' | 'payments' | 'notifications' | 'csv_diagnostics' | 'job_results' | 'articles' | 'job_exam_batch'>('analytics');
   const [firebaseAuthChecked, setFirebaseAuthChecked] = useState<boolean>(false);
   const [hasActiveFirebaseAuth, setHasActiveFirebaseAuth] = useState<boolean>(Boolean(auth.currentUser));
   const [reconnectingAuth, setReconnectingAuth] = useState<boolean>(false);
@@ -779,7 +785,7 @@ export default function AdminView({
 
   // Create Exam state variables
   const [newTitle, setNewTitle] = useState('');
-  const [newSubject, setNewSubject] = useState('বাংলা');
+  const [newSubject, setNewSubject] = useState('বাংলা সাহিত্য');
   const [newDuration, setNewDuration] = useState(15);
   const [newStatus, setNewStatus] = useState<'live' | 'upcoming'>('upcoming');
   const [newQuestions, setNewQuestions] = useState<Omit<Question, 'id'>[]>([
@@ -1348,7 +1354,7 @@ export default function AdminView({
   const [newQuestCorrect, setNewQuestCorrect] = useState<number>(0);
   const [newQuestExplanation, setNewQuestExplanation] = useState('');
   const [newQuestMarks, setNewQuestMarks] = useState<number>(1);
-  const [newQuestSubject, setNewQuestSubject] = useState<string>('বাংলা');
+  const [newQuestSubject, setNewQuestSubject] = useState<string>('বাংলা সাহিত্য');
 
   // Submit new or edited upcoming exam schedule
   const handleSaveUpcomingScheduleSubmit = async (e: React.FormEvent) => {
@@ -1523,7 +1529,7 @@ export default function AdminView({
       text: newQuestText.trim(),
       options: [newQuestOptions[0].trim(), newQuestOptions[1].trim(), newQuestOptions[2].trim(), newQuestOptions[3].trim()],
       correctAnswer: newQuestCorrect,
-      subject: newQuestSubject || selectedUpcomingExamForQuestions.subject || 'বাংলা',
+      subject: newQuestSubject || selectedUpcomingExamForQuestions.subject || 'বাংলা সাহিত্য',
       explanation: newQuestExplanation.trim() || '',
       questionNumber: questionNumber,
     };
@@ -1818,14 +1824,7 @@ export default function AdminView({
     });
   }, [firestoreStudents, currentUser, allResults, localPremiumOverrides, deletedMockEmails, DEMO_ADMIN_EMAILS]);
 
-  // System general Settings
-  const [settings, setSettings] = useState({
-    siteName: 'মেধা এক্সাম',
-    allowGuest: true,
-    maintenanceMode: false,
-    darkByDefault: false,
-    requirePhone: true,
-  });
+  // Platform Settings are managed via AdminPlatformSettingsTab (siteSettings/platformConfig)
 
   // User list sorting options: 'recent' (default: recently joined first), 'name_asc' (English A-Z then Bengali script), 'oldest' (oldest first)
   const [userSortOption, setUserSortOption] = useState<'recent' | 'name_asc' | 'oldest'>('recent');
@@ -2295,7 +2294,7 @@ export default function AdminView({
     setIsGeneratingPdf(true);
     try {
       await generateStudentResultsPdfReport(filteredResults, {
-        siteName: settings.siteName || 'মেধা এক্সাম',
+        siteName: platformSettings?.siteName || 'মেধা এক্সাম',
         examTitleFilter: resultsExamFilter === 'all'
           ? (onlyLatestResults ? 'All Exams (Latest Attempts Only)' : 'All Exams (All Attempts)')
           : (onlyLatestResults ? `${resultsExamFilter} (Latest Attempt Only)` : resultsExamFilter),
@@ -2717,6 +2716,27 @@ export default function AdminView({
             <BookOpen className="h-4.5 w-4.5 shrink-0" />
             <span className={`truncate text-left ${isAdminSidebarCollapsed ? 'lg:hidden' : 'inline'}`}>
               📝 আর্টিকেল ম্যানেজমেন্ট
+            </span>
+          </button>
+
+          {/* TAB: Job Exam Batch Management */}
+          <button
+            type="button"
+            onClick={() => { setActiveTab('job_exam_batch'); setSearchQuery(''); }}
+            title="🎓 Job Exam কোর্স ব্যবস্থাপক"
+            className={`w-full rounded-xl text-xs sm:text-sm font-bold flex items-center transition-all cursor-pointer ${
+              isAdminSidebarCollapsed
+                ? 'p-3 lg:justify-center'
+                : 'p-3.5 gap-2.5 justify-start'
+            } ${
+              activeTab === 'job_exam_batch'
+                ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/25'
+                : 'bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/50 border border-slate-200/80 dark:border-slate-700 text-slate-800 dark:text-slate-100'
+            }`}
+          >
+            <Briefcase className="h-4.5 w-4.5 shrink-0" />
+            <span className={`truncate text-left ${isAdminSidebarCollapsed ? 'lg:hidden' : 'inline'}`}>
+              🎓 Job Exam কোর্স ব্যবস্থাপক
             </span>
           </button>
 
@@ -3542,7 +3562,11 @@ export default function AdminView({
                         value={
                           newSubject === 'GK' || newSubject === 'সাধারণ জ্ঞান'
                             ? 'বাংলাদেশ বিষয়াবলি -GK'
-                            : (SUBJECT_OPTIONS.includes(newSubject) ? newSubject : '')
+                            : (newSubject === 'বাংলা' || newSubject === 'বাংলা ভাষা ও সাহিত্য')
+                              ? 'বাংলা সাহিত্য'
+                              : (newSubject === 'আন্তর্জাতিক সাধারন জ্ঞান' || newSubject === 'আন্তর্জাতিক সাধারণ জ্ঞান')
+                                ? 'আন্তর্জাতিক বিষয়াবলি-GK'
+                                : (SUBJECT_OPTIONS.includes(newSubject) ? newSubject : '')
                         }
                         onChange={(e) => {
                           if (e.target.value) {
@@ -3552,11 +3576,11 @@ export default function AdminView({
                         className="w-full px-3.5 py-2 border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 rounded-xl text-xs text-slate-800 dark:text-slate-200 font-medium focus:ring-2 focus:ring-primary"
                       >
                         <option value="">-- বিষয় ক্যাটাগরি নির্বাচন করুন --</option>
-                        <option value="বাংলা">বাংলা (Bangla)</option>
+                        <option value="বাংলা সাহিত্য">বাংলা সাহিত্য (Bangla)</option>
                         <option value="ইংরেজি">ইংরেজি (English)</option>
                         <option value="গণিত">গণিত (Math)</option>
                         <option value="বাংলাদেশ বিষয়াবলি -GK">বাংলাদেশ বিষয়াবলি -GK</option>
-                        <option value="আন্তর্জাতিক সাধারন জ্ঞান">আন্তর্জাতিক সাধারন জ্ঞান</option>
+                        <option value="আন্তর্জাতিক বিষয়াবলি-GK">আন্তর্জাতিক বিষয়াবলি-GK</option>
                         <option value="ICT">ICT (তথ্যপ্রযুক্তি)</option>
                         <option value="বিজ্ঞান">বিজ্ঞান (Science)</option>
                         <option value="বাংলা ব্যাকরণ">বাংলা ব্যাকরণ</option>
@@ -3836,7 +3860,15 @@ export default function AdminView({
                               বিষয় / দপ্তর ক্যাটাগরি
                             </label>
                             <select
-                              value={settingSubject === 'GK' || settingSubject === 'সাধারণ জ্ঞান' ? 'বাংলাদেশ বিষয়াবলি -GK' : settingSubject}
+                              value={
+                                settingSubject === 'GK' || settingSubject === 'সাধারণ জ্ঞান'
+                                  ? 'বাংলাদেশ বিষয়াবলি -GK'
+                                  : (settingSubject === 'বাংলা' || settingSubject === 'বাংলা ভাষা ও সাহিত্য')
+                                    ? 'বাংলা সাহিত্য'
+                                    : (settingSubject === 'আন্তর্জাতিক সাধারন জ্ঞান' || settingSubject === 'আন্তর্জাতিক সাধারণ জ্ঞান')
+                                      ? 'আন্তর্জাতিক বিষয়াবলি-GK'
+                                      : settingSubject
+                              }
                               onChange={(e) => setSettingSubject(e.target.value)}
                               className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-bold text-slate-800 dark:text-white focus:ring-2 focus:ring-amber-500 focus:outline-none"
                             >
@@ -3847,8 +3879,8 @@ export default function AdminView({
                               <option value="Primary">Primary (প্রাথমিক সহকারী শিক্ষক)</option>
                               <option value="মন্ত্রণালয় প্রস্তুতি">মন্ত্রণালয় প্রস্তুতি</option>
                               <option value="বাংলাদেশ বিষয়াবলি -GK">বাংলাদেশ বিষয়াবলি -GK</option>
-                              <option value="আন্তর্জাতিক সাধারন জ্ঞান">আন্তর্জাতিক সাধারন জ্ঞান</option>
-                              <option value="বাংলা">বাংলা</option>
+                              <option value="আন্তর্জাতিক বিষয়াবলি-GK">আন্তর্জাতিক বিষয়াবলি-GK</option>
+                              <option value="বাংলা সাহিত্য">বাংলা সাহিত্য</option>
                               <option value="ইংরেজি">ইংরেজি</option>
                               <option value="গণিত">গণিত</option>
                               <option value="ICT">ICT (তথ্যপ্রযুক্তি)</option>
@@ -4303,15 +4335,23 @@ export default function AdminView({
                             <div className="space-y-1">
                               <label className="text-xs font-bold text-slate-700 dark:text-slate-300">বিষয় / টপিক</label>
                               <select
-                                value={newQuestSubject === 'GK' || newQuestSubject === 'সাধারণ জ্ঞান' ? 'বাংলাদেশ বিষয়াবলি -GK' : newQuestSubject}
+                                value={
+                                  newQuestSubject === 'GK' || newQuestSubject === 'সাধারণ জ্ঞান'
+                                    ? 'বাংলাদেশ বিষয়াবলি -GK'
+                                    : (newQuestSubject === 'বাংলা' || newQuestSubject === 'বাংলা ভাষা ও সাহিত্য')
+                                      ? 'বাংলা সাহিত্য'
+                                      : (newQuestSubject === 'আন্তর্জাতিক সাধারন জ্ঞান' || newQuestSubject === 'আন্তর্জাতিক সাধারণ জ্ঞান')
+                                        ? 'আন্তর্জাতিক বিষয়াবলি-GK'
+                                        : newQuestSubject
+                                }
                                 onChange={(e) => setNewQuestSubject(e.target.value)}
                                 className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-medium text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                               >
-                                <option value="বাংলা">বাংলা (Bangla)</option>
+                                <option value="বাংলা সাহিত্য">বাংলা সাহিত্য (Bangla)</option>
                                 <option value="ইংরেজি">ইংরেজি (English)</option>
                                 <option value="গণিত">গণিত (Math)</option>
                                 <option value="বাংলাদেশ বিষয়াবলি -GK">বাংলাদেশ বিষয়াবলি -GK</option>
-                                <option value="আন্তর্জাতিক সাধারন জ্ঞান">আন্তর্জাতিক সাধারন জ্ঞান</option>
+                                <option value="আন্তর্জাতিক বিষয়াবলি-GK">আন্তর্জাতিক বিষয়াবলি-GK</option>
                                 <option value="ICT">ICT (তথ্যপ্রযুক্তি)</option>
                                 <option value="বিজ্ঞান">বিজ্ঞান (Science)</option>
                                 <option value="বাংলা ব্যাকরণ">বাংলা ব্যাকরণ</option>
@@ -4605,6 +4645,19 @@ export default function AdminView({
             <AdminArticleManagement
               currentUser={currentUser}
               setView={setView}
+            />
+          )}
+
+          {/* TAB: JOB EXAM BATCH MANAGEMENT */}
+          {activeTab === 'job_exam_batch' && (
+            <AdminJobExamBatchManager currentUser={currentUser} />
+          )}
+
+          {/* TAB: PLATFORM SETTINGS */}
+          {activeTab === 'settings' && (
+            <AdminPlatformSettingsTab
+              currentUser={currentUser}
+              onShowToast={showAdminToast}
             />
           )}
 

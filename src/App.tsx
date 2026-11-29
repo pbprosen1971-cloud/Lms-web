@@ -28,16 +28,24 @@ import AboutUsView from './components/AboutUsView';
 import ContactUsView from './components/ContactUsView';
 import ArticlesView from './components/ArticlesView';
 import ArticleDetailView from './components/ArticleDetailView';
+import JobExamBatchView from './components/JobExamBatchView';
 import NotificationPromptBanner from './components/NotificationPromptBanner';
 import FaqSection from './components/FaqSection';
 import BreadcrumbNav, { BreadcrumbItem } from './components/BreadcrumbNav';
+import { Wrench, Phone, Mail, LogIn, LogOut, ShieldAlert } from 'lucide-react';
+import MedhaLogo from './components/MedhaLogo';
+import WelcomePopupModal from './components/WelcomePopupModal';
 import { applySEO } from './utils/seo';
 import { 
   syncCurrentDeviceToken, 
   setupGlobalRealtimeNotificationWatcher 
 } from './services/notificationService';
+import {
+  DEFAULT_PLATFORM_SETTINGS,
+  subscribeToPlatformSettings,
+} from './services/platformSettingsService';
 
-import { Exam, ExamResult, MinistryQuestionBank, UserProfile, UpcomingExamSettings } from './types';
+import { Exam, ExamResult, MinistryQuestionBank, UserProfile, UpcomingExamSettings, PlatformSettings } from './types';
 import { INITIAL_EXAMS, INITIAL_MINISTRY_BANKS } from './data';
 import {
   subscribeToExams,
@@ -113,6 +121,7 @@ const safeDecodeSlug = (raw: string): string => {
 const pathToView = (pathname: string): string => {
   const p = pathname.toLowerCase().replace(/\/$/, '') || '/';
   if (p === '/live-exam' || p === '/live-exams' || p === '/liveexam') return 'live-exam';
+  if (p === '/job-exam-batch' || p === '/job-exam-batches' || p.startsWith('/job-exam-batch/')) return 'job-exam-batch';
   if (p === '/job-questionbank' || p === '/questionbank' || p === '/question-bank' || p === '/jobquestionbank') return 'job-questionbank';
   if (p === '/all-job-result' || p === '/all-job-results' || p === '/job-result' || p === '/job-results' || p === '/alljobresult') return 'job-result';
   if (p === '/registration' || p === '/register') return 'register';
@@ -142,6 +151,8 @@ const viewToPath = (view: string, slug?: string): string => {
   switch (view) {
     case 'live-exam':
       return '/live-exam';
+    case 'job-exam-batch':
+      return slug ? `/job-exam-batch/${encodeURIComponent(slug)}` : '/job-exam-batch';
     case 'job-questionbank':
       return '/job-questionbank';
     case 'job-result':
@@ -209,6 +220,16 @@ export default function App() {
       return 'home';
     }
   });
+  const [platformSettings, setPlatformSettings] = useState<PlatformSettings>(DEFAULT_PLATFORM_SETTINGS);
+  const [dismissedWelcomePopupKey, setDismissedWelcomePopupKey] = useState<string>('');
+  const [hasManualThemeOverride, setHasManualThemeOverride] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('theme_mode');
+      return saved === 'dark' || saved === 'light';
+    } catch {
+      return false;
+    }
+  });
   const [darkMode, setDarkMode] = useState<boolean>(() => {
     try {
       const saved = localStorage.getItem('theme_mode');
@@ -221,15 +242,26 @@ export default function App() {
   useEffect(() => {
     if (darkMode) {
       document.documentElement.classList.add('dark');
-      localStorage.setItem('theme_mode', 'dark');
     } else {
       document.documentElement.classList.remove('dark');
-      localStorage.setItem('theme_mode', 'light');
     }
   }, [darkMode]);
 
+  useEffect(() => {
+    if (!hasManualThemeOverride) {
+      setDarkMode(platformSettings.defaultTheme === 'dark');
+    }
+  }, [platformSettings.defaultTheme, hasManualThemeOverride]);
+
   const toggleDarkMode = () => {
-    setDarkMode(prev => !prev);
+    setHasManualThemeOverride(true);
+    setDarkMode((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('theme_mode', next ? 'dark' : 'light');
+      } catch {}
+      return next;
+    });
   };
 
   const [user, setUser] = useState<UserProfile | null>(() => {
@@ -272,6 +304,17 @@ export default function App() {
       if (p.startsWith('/study-materials/')) {
         return safeDecodeSlug(p.replace(/^\/study-materials\//, '')).replace(/\/$/, '');
       }
+    } catch {}
+    return '';
+  });
+  const [selectedJobCourseSlug, setSelectedJobCourseSlug] = useState<string>(() => {
+    try {
+      const p = window.location.pathname;
+      if (p.startsWith('/job-exam-batch/')) {
+        return safeDecodeSlug(p.replace(/^\/job-exam-batch\//, '')).replace(/\/$/, '');
+      }
+      const qp = new URLSearchParams(window.location.search).get('course');
+      if (qp) return qp.trim();
     } catch {}
     return '';
   });
@@ -582,19 +625,55 @@ export default function App() {
   useEffect(() => {
     const normalizeExamSubject = (exam: Exam): Exam => {
       const raw = exam.subject?.trim();
+      const mapLegacyQuestionSubject = (qSub?: string) => {
+        const trimmed = qSub?.trim();
+        if (trimmed === 'আন্তর্জাতিক সাধারন জ্ঞান' || trimmed === 'আন্তর্জাতিক সাধারণ জ্ঞান') {
+          return 'আন্তর্জাতিক বিষয়াবলি-GK';
+        }
+        if (trimmed === 'বাংলা' || trimmed === 'বাংলা ভাষা ও সাহিত্য') {
+          return 'বাংলা সাহিত্য';
+        }
+        return qSub;
+      };
+      if (raw === 'আন্তর্জাতিক সাধারন জ্ঞান' || raw === 'আন্তর্জাতিক সাধারণ জ্ঞান') {
+        return {
+          ...exam,
+          subject: 'আন্তর্জাতিক বিষয়াবলি-GK',
+          questions: (exam.questions || []).map(q => ({
+            ...q,
+            subject: mapLegacyQuestionSubject(q.subject) || 'আন্তর্জাতিক বিষয়াবলি-GK'
+          }))
+        };
+      }
+      if (raw === 'বাংলা' || raw === 'বাংলা ভাষা ও সাহিত্য') {
+        return {
+          ...exam,
+          subject: 'বাংলা সাহিত্য',
+          questions: (exam.questions || []).map(q => ({
+            ...q,
+            subject: mapLegacyQuestionSubject(q.subject) || 'বাংলা সাহিত্য'
+          }))
+        };
+      }
       if (raw === 'GK' || raw === 'সাধারণ জ্ঞান') {
         const isIntl = !!(exam.title && (exam.title.includes('বিশ্ব') || exam.title.includes('আন্তর্জাতিক') || exam.title.toLowerCase().includes('international')));
-        const newSubject = isIntl ? 'আন্তর্জাতিক সাধারন জ্ঞান' : 'বাংলাদেশ বিষয়াবলি -GK';
+        const newSubject = isIntl ? 'আন্তর্জাতিক বিষয়াবলি-GK' : 'বাংলাদেশ বিষয়াবলি -GK';
         return {
           ...exam,
           subject: newSubject,
           questions: (exam.questions || []).map(q => ({
             ...q,
-            subject: (q.subject === 'GK' || q.subject === 'সাধারণ জ্ঞান') ? newSubject : (q.subject || newSubject)
+            subject: (q.subject === 'GK' || q.subject === 'সাধারণ জ্ঞান') ? newSubject : (mapLegacyQuestionSubject(q.subject) || newSubject)
           }))
         };
       }
-      return exam;
+      return {
+        ...exam,
+        questions: (exam.questions || []).map(q => ({
+          ...q,
+          subject: mapLegacyQuestionSubject(q.subject) || q.subject
+        }))
+      };
     };
 
     const unsubscribeExams = subscribeToExams((firestoreExams) => {
@@ -621,6 +700,14 @@ export default function App() {
       setUpcomingExamSettings(settings);
     });
     return () => unsubscribeUpcoming();
+  }, []);
+
+  // 2.6 Real-time Subscription to Global Platform Settings (siteSettings/platformConfig)
+  useEffect(() => {
+    const unsubscribePlatform = subscribeToPlatformSettings((settings) => {
+      setPlatformSettings(settings);
+    });
+    return () => unsubscribePlatform();
   }, []);
 
   // Helper to parse date strings safely
@@ -1159,12 +1246,23 @@ export default function App() {
       setSelectedMaterialSlug('');
     }
 
+    if (location.pathname.startsWith('/job-exam-batch/')) {
+      const courseSlugFromUrl = safeDecodeSlug(location.pathname.replace(/^\/job-exam-batch\//, '')).replace(/\/$/, '');
+      setSelectedJobCourseSlug(courseSlugFromUrl);
+    } else if (location.pathname === '/job-exam-batch') {
+      const qp = new URLSearchParams(location.search).get('course') || '';
+      setSelectedJobCourseSlug(qp.trim());
+    }
+
     setCurrentView((prev) => (prev === matchedView ? prev : matchedView));
   }, [location.pathname, location.search, user, selectedExam, selectedResult, exams, navigate]);
 
   // Automatically scroll to the top or designated section on every page/view or route change
   useEffect(() => {
     if (location.pathname.startsWith('/study-materials/') || (currentView === 'study-materials' && location.pathname === '/study-materials')) {
+      return;
+    }
+    if (location.pathname.startsWith('/job-exam-batch/') || (currentView === 'job-exam-batch' && location.pathname === '/job-exam-batch')) {
       return;
     }
     if (currentView === 'live-exam') {
@@ -1214,8 +1312,21 @@ export default function App() {
 
   // Dynamic SEO metadata synchronization on view/route change
   useEffect(() => {
-    applySEO(currentView || location.pathname);
-  }, [currentView, location.pathname]);
+    if (location.pathname.startsWith('/job-exam-batch/') || (currentView === 'job-exam-batch' && selectedJobCourseSlug)) {
+      return;
+    }
+    const seoKey = currentView || location.pathname;
+    const isHomeView = seoKey === 'home' || seoKey === '/';
+    applySEO(seoKey, {
+      siteName: platformSettings.siteName || 'Medha Exam',
+      ...(isHomeView
+        ? {
+            ...(platformSettings.seoTitle ? { title: platformSettings.seoTitle } : {}),
+            ...(platformSettings.seoDescription ? { description: platformSettings.seoDescription } : {}),
+          }
+        : {}),
+    });
+  }, [currentView, location.pathname, selectedJobCourseSlug, platformSettings.siteName, platformSettings.seoTitle, platformSettings.seoDescription]);
 
   const setView = (nextView: string, customSlug?: string) => {
     setCurrentView(nextView);
@@ -1224,6 +1335,9 @@ export default function App() {
     }
     if (nextView === 'study-materials') {
       setSelectedMaterialSlug(customSlug || '');
+    }
+    if (nextView === 'job-exam-batch') {
+      setSelectedJobCourseSlug(customSlug || '');
     }
     const resolvedSlug = nextView === 'article-detail' ? (customSlug || selectedArticleSlug) : customSlug;
     const targetPath = viewToPath(nextView, resolvedSlug);
@@ -1361,6 +1475,24 @@ export default function App() {
         return (
           <JobExaminationResultsView setView={setView} />
         );
+      case 'job-exam-batch':
+        return (
+          <JobExamBatchView
+            user={user}
+            setView={setView}
+            initialCourseSlug={selectedJobCourseSlug}
+            onSelectCourseSlug={(slug) => {
+              const nextSlug = slug || '';
+              setSelectedJobCourseSlug(nextSlug);
+              const nextPath = nextSlug
+                ? `/job-exam-batch/${encodeURIComponent(nextSlug)}`
+                : '/job-exam-batch';
+              if (location.pathname !== nextPath) {
+                navigate(nextPath);
+              }
+            }}
+          />
+        );
       case 'exam':
         return selectedExam ? (
           <ExamView
@@ -1474,6 +1606,7 @@ export default function App() {
             currentUser={user}
             upcomingExamSettings={upcomingExamSettings}
             onSaveUpcomingExamSettings={handleSaveUpcomingExamSettings}
+            platformSettings={platformSettings}
           />
         ) : (
           <HomeView
@@ -1494,7 +1627,7 @@ export default function App() {
       case 'about-us':
         return <AboutUsView setView={setView} />;
       case 'contact-us':
-        return <ContactUsView setView={setView} />;
+        return <ContactUsView setView={setView} platformSettings={platformSettings} />;
       case 'faq':
         return <FaqSection isStandAlone={true} setView={setView} />;
       default:
@@ -1525,6 +1658,8 @@ export default function App() {
         return [{ label: 'চাকরির বয়স ক্যালকুলেটর' }];
       case 'job-result':
         return [{ label: 'চাকরির পরীক্ষার ফলাফল' }];
+      case 'job-exam-batch':
+        return [{ label: 'Job Exam Batch' }];
       case 'result':
         return selectedResult
           ? [
@@ -1556,6 +1691,93 @@ export default function App() {
   };
 
   const breadcrumbItems = getBreadcrumbItems();
+  const isUserAdmin = isUserAdminAccount(user);
+  const isMaintenanceBlocked =
+    Boolean(platformSettings.maintenanceMode) && !isUserAdmin && currentView !== 'login';
+  const maintenancePhoneDigits = (platformSettings.helplinePhone || '01873423847').replace(/[^+\d]/g, '');
+
+  if (isMaintenanceBlocked) {
+    return (
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex items-center justify-center p-4 sm:p-6">
+        <div className="max-w-lg w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl p-6 sm:p-10 text-center space-y-6">
+          <div className="flex flex-col items-center gap-3">
+            <div className="rounded-2xl overflow-hidden shadow-md shadow-emerald-600/20">
+              <MedhaLogo className="h-12 w-12" withBackground />
+            </div>
+            <span className="text-sm font-extrabold text-slate-600 dark:text-slate-300">
+              {platformSettings.siteName || 'মেধা এক্সাম'}
+            </span>
+          </div>
+
+          <div className="w-16 h-16 rounded-2xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/70 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto">
+            <Wrench className="h-8 w-8" />
+          </div>
+
+          <div className="space-y-2.5">
+            <span className="inline-block px-3 py-1 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 text-[11px] font-black uppercase tracking-wider">
+              Maintenance Mode Active
+            </span>
+            <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white leading-snug">
+              {platformSettings.maintenanceTitle || 'ওয়েবসাইটের জরুরি আপডেট চলছে'}
+            </h1>
+            <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-line">
+              {platformSettings.maintenanceMessage ||
+                'সেবার মান আরও উন্নত করতে সিস্টেমে জরুরি রক্ষণাবেক্ষণ ও আপডেটের কাজ চলছে। অনুগ্রহ করে কিছুক্ষণ পর পুনরায় চেষ্টা করুন।'}
+            </p>
+          </div>
+
+          {/* Quick Support Contact Info */}
+          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/70 space-y-2 text-xs">
+            <div className="font-bold text-slate-700 dark:text-slate-200">
+              জরুরি প্রয়োজনে যোগাযোগ করুন:
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-4 text-slate-600 dark:text-slate-300">
+              {platformSettings.helplinePhone && (
+                <a
+                  href={`tel:${maintenancePhoneDigits}`}
+                  className="inline-flex items-center gap-1.5 font-semibold hover:text-emerald-600"
+                >
+                  <Phone className="h-3.5 w-3.5 text-emerald-600" />
+                  <span>{platformSettings.helplinePhone}</span>
+                </a>
+              )}
+              {platformSettings.supportEmail && (
+                <a
+                  href={`mailto:${platformSettings.supportEmail}`}
+                  className="inline-flex items-center gap-1.5 font-semibold hover:text-emerald-600"
+                >
+                  <Mail className="h-3.5 w-3.5 text-emerald-600" />
+                  <span>{platformSettings.supportEmail}</span>
+                </a>
+              )}
+            </div>
+          </div>
+
+          <div className="pt-1 flex flex-wrap items-center justify-center gap-3">
+            {user ? (
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span>লগআউট ({user.email})</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setView('login')}
+                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-emerald-600 hover:border-emerald-400 inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <LogIn className="h-3.5 w-3.5" />
+                <span>এডমিন লগইন</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 theme-transition flex flex-col justify-between">
@@ -1566,6 +1788,25 @@ export default function App() {
         examTitle={submittedExamTitle}
       />
 
+      {/* Admin-only Maintenance Mode Notice Bar */}
+      {platformSettings.maintenanceMode && isUserAdmin && (
+        <div className="bg-amber-500 text-slate-950 px-4 py-2 text-xs font-extrabold flex flex-wrap items-center justify-center gap-3 print:hidden">
+          <div className="flex items-center gap-1.5">
+            <ShieldAlert className="h-4 w-4 shrink-0" />
+            <span>মেইনটেন্যান্স মোড চালু আছে — সাধারণ ইউজাররা সাইটে প্রবেশ করতে পারছেন না (শুধুমাত্র এডমিন)।</span>
+          </div>
+          {currentView !== 'admin' && (
+            <button
+              type="button"
+              onClick={() => setView('admin')}
+              className="px-2.5 py-0.5 rounded-lg bg-slate-950 text-white hover:bg-slate-800 cursor-pointer"
+            >
+              প্লাটফর্ম সেটিংস
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Dynamic Navigation */}
       <Navbar
         currentView={currentView}
@@ -1574,6 +1815,8 @@ export default function App() {
         onLogout={handleLogout}
         darkMode={darkMode}
         toggleDarkMode={toggleDarkMode}
+        siteName={platformSettings.siteName}
+        siteTagline={platformSettings.siteTagline}
       />
 
       {/* Main Container Content */}
@@ -1585,10 +1828,75 @@ export default function App() {
       </main>
 
       {/* Global Student Footer */}
-      <Footer setView={setView} setSelectedExam={setSelectedExam} exams={exams} />
+      <Footer
+        setView={setView}
+        setSelectedExam={setSelectedExam}
+        exams={exams}
+        platformSettings={platformSettings}
+      />
 
       {/* Floating 1-Tap Notification Permission Prompt for unregistered devices */}
       <NotificationPromptBanner user={user} />
+
+      {/* Global Admin-Configured Welcome Popup Banner */}
+      {(() => {
+        const hasPopupContent = Boolean(
+          platformSettings.welcomePopupImageUrl?.trim() ||
+            platformSettings.welcomePopupTitle?.trim() ||
+            platformSettings.welcomePopupMessage?.trim()
+        );
+        const suppressedViews = new Set([
+          'admin',
+          'exam',
+          'daily-practice',
+          'wrong-questions',
+          'login',
+          'register',
+        ]);
+        const versionKey = `medha_welcome_dismissed_${encodeURIComponent(
+          platformSettings.updatedAt ||
+            platformSettings.welcomePopupImageUrl ||
+            platformSettings.welcomePopupTitle ||
+            'active'
+        )}`;
+        let isDismissedInSession = dismissedWelcomePopupKey === versionKey;
+        if (!isDismissedInSession) {
+          try {
+            isDismissedInSession = sessionStorage.getItem(versionKey) === '1';
+          } catch {}
+        }
+        const shouldShowWelcomePopup =
+          Boolean(platformSettings.welcomePopupEnabled) &&
+          hasPopupContent &&
+          !suppressedViews.has(currentView) &&
+          !isDismissedInSession;
+
+        const handleCloseWelcomePopup = () => {
+          setDismissedWelcomePopupKey(versionKey);
+          try {
+            sessionStorage.setItem(versionKey, '1');
+          } catch {}
+        };
+
+        const handleWelcomeNavigate = (target: string) => {
+          if (target.startsWith('/')) {
+            navigate(target);
+            setCurrentView(pathToView(target));
+            window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+          } else {
+            setView(target);
+          }
+        };
+
+        return (
+          <WelcomePopupModal
+            isOpen={shouldShowWelcomePopup}
+            onClose={handleCloseWelcomePopup}
+            settings={platformSettings}
+            onNavigate={handleWelcomeNavigate}
+          />
+        );
+      })()}
     </div>
   );
 }

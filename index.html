@@ -93,6 +93,8 @@
     <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
     <meta name="googlebot" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
     <link rel="canonical" href="https://medhaexam.site/" />
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="https://medhaexam.site/sitemap.xml" />
+    <link rel="alternate" type="text/plain" title="LLMs Context" href="https://medhaexam.site/llms.txt" />
 
     <!-- OpenGraph Social & AI Search Metadata (High-fidelity branded social preview) -->
     <meta property="og:type" content="website" />
@@ -128,13 +130,22 @@
           "name": "Medha Exam – সরকারি চাকরির অনলাইন মডেল টেস্ট",
           "alternateName": ["মেধা এক্সাম", "Medha Exam", "Job Exam Portal"],
           "description": "Medha Exam-এ সরকারি চাকরি ও বিসিএস পরীক্ষার সেরা প্রস্তুতি নিন লাইভ মডেল টেস্ট এবং ব্যাখ্যাসহ প্রশ্ন সমাধানের মাধ্যমে।",
-          "inLanguage": "bn"
+          "inLanguage": "bn",
+          "potentialAction": {
+            "@type": "SearchAction",
+            "target": "https://medhaexam.site/articles?q={search_term_string}",
+            "query-input": "required name=search_term_string"
+          }
         },
         {
           "@type": "EducationalOrganization",
           "@id": "https://medhaexam.site/#organization",
           "name": "Medha Exam",
+          "alternateName": "মেধা এক্সাম",
           "url": "https://medhaexam.site/",
+          "sameAs": [
+            "https://www.facebook.com/medhaexam"
+          ],
           "logo": {
             "@type": "ImageObject",
             "url": "https://medhaexam.site/icon-512.png",
@@ -142,16 +153,25 @@
             "height": 512
           },
           "image": "https://medhaexam.site/og-image.png",
-          "description": "অনলাইন বিসিএস এবং সরকারি চাকরি পরীক্ষা প্রস্তুতি প্ল্যাটফর্ম",
+          "description": "বাংলাদেশের অনলাইন বিসিএস, সরকারি ব্যাংক, প্রাথমিক শিক্ষক ও মন্ত্রণালয় নিয়োগ পরীক্ষা প্রস্তুতি ও জব এক্সাম ব্যাচ প্ল্যাটফর্ম",
+          "knowsAbout": [
+            "BCS Preliminary Exam Preparation",
+            "Bangladesh Government Bank Job Preparation",
+            "Primary Assistant Teacher Exam",
+            "NTRCA Teacher Registration",
+            "Ministry Recruitment Question Bank"
+          ],
           "areaServed": "BD"
         },
         {
           "@type": "WebApplication",
           "@id": "https://medhaexam.site/#webapp",
           "name": "Medha Exam Portal",
+          "url": "https://medhaexam.site/",
           "applicationCategory": "EducationalApplication",
           "operatingSystem": "All",
           "browserRequirements": "Requires JavaScript. Requires HTML5.",
+          "inLanguage": "bn",
           "offers": {
             "@type": "Offer",
             "price": "0",
@@ -161,6 +181,7 @@
         {
           "@type": "FAQPage",
           "@id": "https://medhaexam.site/#faq",
+          "inLanguage": "bn",
           "mainEntity": [
             {
               "@type": "Question",
@@ -175,7 +196,7 @@
               "name": "মেধা এক্সামে পরীক্ষার রেজাল্ট ও মেধা তালিকা কখন দেখতে পারব?",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "পরীক্ষা সাবমিট করার সাথে সাথেই তাৎক্ষণিক স্কোর এবং সঠিক-ভুল উত্তরের ব্যাখ্যা দেখতে পাবেন। পরীক্ষা সমাপ্তির পর পূর্ণাঙ্গ জাতীয় ও ব্যাচ মেধা তালিকা প্রকাশিত হয়।"
+                "text": "পরীক্ষা সাবমিট করার সাথে সাথেই তাৎক্ষণিক স্কোর, বিষয়ভিত্তিক নম্বর এবং সঠিক-ভুল উত্তরের ব্যাখ্যা দেখতে পাবেন। পরীক্ষার সময় সমাপ্তির পর পূর্ণাঙ্গ জাতীয় ও ব্যাচ মেধা তালিকা প্রকাশিত হয়।"
               }
             },
             {
@@ -183,7 +204,55 @@
               "name": "মেধা এক্সামে কোন কোন চাকরির পরীক্ষার প্রস্তুতি নেওয়া যায়?",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "বিসিএস (BCS), সরকারি ব্যাংক নিয়োগ, প্রাথমিক সহকারী শিক্ষক নিয়োগ, NTRCA শিক্ষক নিবন্ধন এবং বিভিন্ন মন্ত্রণালয় ও অধিদপ্তরের পরীক্ষার প্রস্তুতি নেওয়া যায়।"
+                "text": "বিসিএস প্রিলিমিনারি (BCS), সমন্বিত সরকারি ব্যাংক নিয়োগ, প্রাথমিক সহকারী শিক্ষক নিয়োগ, NTRCA শিক্ষক নিবন্ধন এবং বিভিন্ন মন্ত্রণালয় ও অধিদপ্তরের ৯ম–২০তম গ্রেডের চাকরির পরীক্ষার প্রস্তুতি নেওয়া যায়।"
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Job Exam Batch কী এবং কোর্সের সিলেবাস ও মান বন্টন কীভাবে দেখব?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Job Exam Batch হলো নির্দিষ্ট পদ ও নিয়োগ পরীক্ষাভিত্তিক সাজানো পূর্ণাঙ্গ পেইড মডেল টেস্ট কোর্স। প্রতিটি কোর্স কার্ড বা বিস্তারিত পেজে গিয়ে কোর্স ফি, মোট পরীক্ষার সংখ্যা এবং বিষয়ভিত্তিক 'মান বন্টন ও সিলেবাস' দেখে ভর্তি কনফার্ম করা যায়।"
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "অনলাইন মডেল টেস্টে কি নেগেটিভ মার্কিং (Negative Marking) হিসাব করা হয়?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "হ্যাঁ, প্রকৃত সরকারি চাকরি ও বিসিএস পরীক্ষার মানদণ্ড অনুযায়ী প্রতিটি পরীক্ষার নির্ধারিত নেগেটিভ মার্কিং (যেমন ০.৫০ বা ০.২৫ নম্বর কর্তন) স্বয়ংক্রিয়ভাবে হিসাব করে চূড়ান্ত স্কোর দেখানো হয়।"
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "মন্ত্রণালয়ভিত্তিক বিগত সালের প্রশ্নব্যাংক ও গণিতের ব্যাখ্যা কি পাওয়া যায়?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "হ্যাঁ, প্রশ্নব্যাংক (Job Question Bank) সেকশনে বিভিন্ন মন্ত্রণালয়, পিএসসি ও ব্যাংকের বিগত সালের প্রশ্ন এবং প্রতিটি প্রশ্নের নিচে স্পষ্ট সূত্র ও ভগ্নাংশসহ বিস্তারিত ব্যাখ্যা দেওয়া আছে।"
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "সরকারি চাকরি পরীক্ষার ফলাফল রোল নম্বর দিয়ে কীভাবে চেক করব?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "মেধা এক্সামের 'চাকরির ফলাফল' (All Job Result) পেজে গিয়ে সংশ্লিষ্ট নিয়োগ পরীক্ষা নির্বাচন করে আপনার প্রবেশপত্রের রোল নম্বর লিখে সার্চ করলেই দীর্ঘ PDF না ঘেঁটে মুহূর্তেই ফলাফল দেখতে পারবেন।"
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "সরকারি চাকরির সার্কুলার অনুযায়ী বয়স কীভাবে হিসাব করব?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "'বয়স ক্যালকুলেটর' (Age Calculator) টুলে আপনার জন্মতারিখ এবং নিয়োগ বিজ্ঞপ্তিতে উল্লেখিত নির্ধারিত তারিখ বসিয়ে বছর, মাস ও দিন অনুযায়ী আবেদনের যোগ্যতা নির্ভুলভাবে হিসাব করতে পারবেন।"
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "পরীক্ষায় ভুল হওয়া প্রশ্ন ও লেকচার শিট PDF কীভাবে পাব?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "প্রতিটি মডেল টেস্টে আপনার ভুল করা প্রশ্নগুলো স্বয়ংক্রিয়ভাবে 'ভুল প্রশ্ন রিভিউ' সেকশনে সংরক্ষিত থাকে এবং 'স্টাডি ম্যাটেরিয়ালস' বিভাগে বিষয়ভিত্তিক লেকচার শিট PDF ডাউনলোড ও পড়ার সুবিধা রয়েছে।"
               }
             }
           ]
@@ -217,6 +286,7 @@
           <h2 style="font-size: 20px; font-weight: 700; color: #0f172a; margin-bottom: 8px;">কেন মেধা এক্সামে প্রস্তুতি নেবেন?</h2>
           <p>বিসিএস প্রিলিমিনারি (BCS Preliminary), সমন্বিত সরকারি ব্যাংক নিয়োগ, প্রাথমিক সহকারী শিক্ষক নিয়োগ (Primary Teacher), NTRCA শিক্ষক নিবন্ধন এবং বিভিন্ন মন্ত্রণালয় ও অধিদপ্তরের নিয়োগ পরীক্ষার পূর্ণাঙ্গ প্রস্তুতি নিতে পারেন ঘরে বসেই। প্রতিটি পরীক্ষার শেষে রয়েছে তাৎক্ষণিক ফলাফল, নেগেটিভ মার্কিং হিসাব, বিস্তারিত ব্যাখ্যাসহ সমাধান এবং জাতীয় মেধা তালিকা।</p>
           <ul style="padding-left: 20px; margin-top: 12px; color: #334155;">
+            <li><strong>Job এক্সাম ব্যাচ (পেইড কোর্স):</strong> পদভিত্তিক সিলেবাস ও মান বন্টন অনুযায়ী সাজানো স্পেশাল মডেল টেস্ট ব্যাচ।</li>
             <li><strong>লাইভ মডেল টেস্ট:</strong> নির্দিষ্ট সময়সীমায় রিয়েল-টাইম পরীক্ষা ও মেরিট পজিশন।</li>
             <li><strong>প্রশ্নব্যাংক ও সমাধান:</strong> বিগত বছরের মন্ত্রণালয় ও বিসিএস প্রশ্নের অধ্যায়ভিত্তিক সমাধান।</li>
             <li><strong>চাকরির ফলাফল ও বয়স ক্যালকুলেটর:</strong> দ্রুত রোল নম্বর সার্চ এবং নিয়োগ বিজ্ঞপ্তি অনুযায়ী বয়স হিসাব।</li>
@@ -228,6 +298,7 @@
           <ul style="display: flex; flex-wrap: wrap; gap: 12px; list-style: none; padding: 0; margin: 0;">
             <li><a href="https://medhaexam.site/" style="color: #059669; text-decoration: underline;">হোম</a></li>
             <li><a href="https://medhaexam.site/live-exam" style="color: #059669; text-decoration: underline;">লাইভ মডেল টেস্ট</a></li>
+            <li><a href="https://medhaexam.site/job-exam-batch" style="color: #059669; text-decoration: underline;">Job এক্সাম ব্যাচ</a></li>
             <li><a href="https://medhaexam.site/job-questionbank" style="color: #059669; text-decoration: underline;">প্রশ্নব্যাংক ও সমাধান</a></li>
             <li><a href="https://medhaexam.site/all-job-result" style="color: #059669; text-decoration: underline;">চাকরি পরীক্ষার ফলাফল</a></li>
             <li><a href="https://medhaexam.site/study-materials" style="color: #059669; text-decoration: underline;">স্টাডি ম্যাটেরিয়ালস</a></li>

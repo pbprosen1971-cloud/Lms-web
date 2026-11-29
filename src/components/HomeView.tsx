@@ -70,6 +70,7 @@ import {
 } from '../services/questionBankService';
 import { ExamGridSkeleton, Skeleton } from './SkeletonLoader';
 import Leaderboard from './Leaderboard';
+import OngoingCourseBannerCarousel from './OngoingCourseBannerCarousel';
 
 const formatBanglaDateTime = (dateTimeStr: string) => {
   if (!dateTimeStr) return '';
@@ -151,7 +152,7 @@ const PREMIUM_PLANS: PaymentPlan[] = [
 
 interface HomeViewProps {
   exams: Exam[];
-  setView: (view: string) => void;
+  setView: (view: string, customSlug?: string) => void;
   setSelectedExam: (exam: Exam) => void;
   user: UserProfile | null;
   onUpdateUser?: (updated: UserProfile) => void;
@@ -430,8 +431,8 @@ export default function HomeView({
       }
     }
 
-    if (subjectName === 'আন্তর্জাতিক সাধারন জ্ঞান') {
-      if (qSub === 'আন্তর্জাতিক সাধারন জ্ঞান' || qSub === 'আন্তর্জাতিক বিষয়াবলি' || qSub === 'আন্তর্জাতিক বিষয়াবলী' || qSub === 'আন্তর্জাতিক') return true;
+    if (subjectName === 'আন্তর্জাতিক বিষয়াবলি-GK') {
+      if (qSub === 'আন্তর্জাতিক বিষয়াবলি-GK' || qSub === 'আন্তর্জাতিক সাধারন জ্ঞান' || qSub === 'আন্তর্জাতিক সাধারণ জ্ঞান' || qSub === 'আন্তর্জাতিক বিষয়াবলি' || qSub === 'আন্তর্জাতিক বিষয়াবলী' || qSub === 'আন্তর্জাতিক') return true;
       if (qSub === 'GK' || qSub === 'সাধারণ জ্ঞান') {
         const isWorld = q.text && (q.text.includes('জাতিসংঘ') || q.text.includes('মহাসাগর') || q.text.includes('নোবেল') || q.text.includes('বিশ্ব'));
         return !!isWorld;
@@ -442,8 +443,8 @@ export default function HomeView({
       return qSub === 'বাংলা ব্যাকরণ' || qSub.includes('ব্যাকরণ');
     }
 
-    if (subjectName === 'বাংলা') {
-      return qSub === 'বাংলা' || qSub === 'বাংলা সাহিত্য';
+    if (subjectName === 'বাংলা সাহিত্য') {
+      return qSub === 'বাংলা সাহিত্য' || qSub === 'বাংলা' || qSub === 'বাংলা ভাষা ও সাহিত্য';
     }
 
     if (subjectName === 'ইংরেজি') {
@@ -559,11 +560,11 @@ export default function HomeView({
   // Dynamic Subjects calculation based on exams and question bank
   const dynamicSubjects = useMemo(() => {
     const DEFAULT_SUBJECT_CONFIGS: Record<string, { iconName: string; colorClass: string }> = {
-      'বাংলা': { iconName: 'BookOpen', colorClass: 'from-emerald-500/10 to-emerald-500/20 text-emerald-600 dark:text-emerald-400' },
+      'বাংলা সাহিত্য': { iconName: 'BookOpen', colorClass: 'from-emerald-500/10 to-emerald-500/20 text-emerald-600 dark:text-emerald-400' },
       'ইংরেজি': { iconName: 'Languages', colorClass: 'from-blue-500/10 to-blue-500/20 text-blue-600 dark:text-blue-400' },
       'গণিত': { iconName: 'Calculator', colorClass: 'from-amber-500/10 to-amber-500/20 text-amber-600 dark:text-amber-400' },
       'বাংলাদেশ বিষয়াবলি -GK': { iconName: 'Landmark', colorClass: 'from-rose-500/10 to-rose-500/20 text-rose-600 dark:text-rose-400' },
-      'আন্তর্জাতিক সাধারন জ্ঞান': { iconName: 'Globe', colorClass: 'from-purple-500/10 to-purple-500/20 text-purple-600 dark:text-purple-400' },
+      'আন্তর্জাতিক বিষয়াবলি-GK': { iconName: 'Globe', colorClass: 'from-purple-500/10 to-purple-500/20 text-purple-600 dark:text-purple-400' },
       'ICT': { iconName: 'Cpu', colorClass: 'from-cyan-500/10 to-cyan-500/20 text-cyan-600 dark:text-cyan-400' },
       'বিজ্ঞান': { iconName: 'FlaskConical', colorClass: 'from-teal-500/10 to-teal-500/20 text-teal-600 dark:text-teal-400' },
       'বাংলা ব্যাকরণ': { iconName: 'BookMarked', colorClass: 'from-emerald-600/10 to-emerald-600/20 text-emerald-700 dark:text-emerald-300' },
@@ -577,11 +578,11 @@ export default function HomeView({
     };
 
     const ALL_KNOWN_SUBJECTS = [
-      'বাংলা',
+      'বাংলা সাহিত্য',
       'ইংরেজি',
       'গণিত',
       'বাংলাদেশ বিষয়াবলি -GK',
-      'আন্তর্জাতিক সাধারন জ্ঞান',
+      'আন্তর্জাতিক বিষয়াবলি-GK',
       'ICT',
       'বিজ্ঞান',
       'বাংলা ব্যাকরণ',
@@ -596,9 +597,15 @@ export default function HomeView({
     const examSubjects = exams.map(e => {
       const raw = e.subject?.trim();
       if (!raw) return '';
+      if (raw === 'বাংলা' || raw === 'বাংলা ভাষা ও সাহিত্য') {
+        return 'বাংলা সাহিত্য';
+      }
+      if (raw === 'আন্তর্জাতিক সাধারন জ্ঞান' || raw === 'আন্তর্জাতিক সাধারণ জ্ঞান') {
+        return 'আন্তর্জাতিক বিষয়াবলি-GK';
+      }
       if (raw === 'GK' || raw === 'সাধারণ জ্ঞান') {
         return (raw.includes('আন্তর্জাতিক') || e.title?.includes('বিশ্ব') || e.title?.includes('আন্তর্জাতিক'))
-          ? 'আন্তর্জাতিক সাধারন জ্ঞান'
+          ? 'আন্তর্জাতিক বিষয়াবলি-GK'
           : 'বাংলাদেশ বিষয়াবলি -GK';
       }
       return raw;
@@ -640,7 +647,11 @@ export default function HomeView({
         }
 
         // Subject Category: Exam matches if dedicated to this subject OR has questions for this subject
-        if (e.subject === subName) return true;
+        if (
+          e.subject === subName ||
+          (subName === 'বাংলা সাহিত্য' && (e.subject === 'বাংলা' || e.subject === 'বাংলা ভাষা ও সাহিত্য')) ||
+          (subName === 'আন্তর্জাতিক বিষয়াবলি-GK' && (e.subject === 'আন্তর্জাতিক সাধারন জ্ঞান' || e.subject === 'আন্তর্জাতিক সাধারণ জ্ঞান'))
+        ) return true;
         if (e.questions && e.questions.some(q => isQuestionMatchForSubject(q, subName, e))) return true;
         return false;
       });
@@ -754,11 +765,11 @@ export default function HomeView({
       { id: '11th - 20th Grade Job', label: '11th - 20th Grade' },
       { id: 'NTRCA - নিবন্ধন', label: 'NTRCA - নিবন্ধন' },
       { id: 'Primary', label: 'Primary' },
-      { id: 'বাংলা', label: 'বাংলা' },
+      { id: 'বাংলা সাহিত্য', label: 'বাংলা সাহিত্য' },
       { id: 'ইংরেজি', label: 'ইংরেজি' },
       { id: 'গণিত', label: 'গণিত' },
       { id: 'বাংলাদেশ বিষয়াবলি -GK', label: 'বাংলাদেশ বিষয়াবলি -GK' },
-      { id: 'আন্তর্জাতিক সাধারন জ্ঞান', label: 'আন্তর্জাতিক সাধারন জ্ঞান' },
+      { id: 'আন্তর্জাতিক বিষয়াবলি-GK', label: 'আন্তর্জাতিক বিষয়াবলি-GK' },
       { id: 'ICT', label: 'ICT' },
       { id: 'বিজ্ঞান', label: 'বিজ্ঞান' },
       { id: 'বাংলা ব্যাকরণ', label: 'বাংলা ব্যাকরণ' },
@@ -769,7 +780,14 @@ export default function HomeView({
     exams.forEach(e => {
       if (e.subject && e.subject.trim()) {
         const rawSubject = e.subject.trim();
-        const mappedSubject = (rawSubject === 'GK' || rawSubject === 'সাধারণ জ্ঞান') ? 'বাংলাদেশ বিষয়াবলি -GK' : rawSubject;
+        const mappedSubject =
+          (rawSubject === 'GK' || rawSubject === 'সাধারণ জ্ঞান')
+            ? 'বাংলাদেশ বিষয়াবলি -GK'
+            : (rawSubject === 'বাংলা' || rawSubject === 'বাংলা ভাষা ও সাহিত্য')
+              ? 'বাংলা সাহিত্য'
+              : (rawSubject === 'আন্তর্জাতিক সাধারন জ্ঞান' || rawSubject === 'আন্তর্জাতিক সাধারণ জ্ঞান')
+                ? 'আন্তর্জাতিক বিষয়াবলি-GK'
+                : rawSubject;
         const lower = mappedSubject.toLowerCase();
         if (!registered.has(lower)) {
           registered.add(lower);
@@ -806,7 +824,7 @@ export default function HomeView({
           matchesSubject = examSub.includes('bank') || examSub.includes('ব্যাংক') || examTitle.includes('bank') || examTitle.includes('ব্যাংক');
         } else if (sub === 'বাংলাদেশ বিষয়াবলি -gk' || sub.includes('বাংলাদেশ')) {
           matchesSubject = examSub.includes('বাংলাদেশ') || examTitle.includes('বাংলাদেশ');
-        } else if (sub === 'আন্তর্জাতিক সাধারন জ্ঞান' || sub.includes('আন্তর্জাতিক')) {
+        } else if (sub === 'আন্তর্জাতিক বিষয়াবলি-gk' || sub === 'আন্তর্জাতিক সাধারন জ্ঞান' || sub.includes('আন্তর্জাতিক')) {
           matchesSubject = examSub.includes('আন্তর্জাতিক') || examTitle.includes('আন্তর্জাতিক');
         } else if (sub === 'বাংলা ব্যাকরণ' || sub.includes('ব্যাকরণ')) {
           matchesSubject = examSub.includes('ব্যাকরণ') || examTitle.includes('ব্যাকরণ');
@@ -818,7 +836,13 @@ export default function HomeView({
           matchesSubject = examSub.includes('ict') || examSub.includes('কম্পিউটার') || examSub.includes('তথ্য') || examTitle.includes('ict');
         } else if (sub.includes('grade') || sub.includes('গ্রেড')) {
           matchesSubject = examSub.includes('grade') || examSub.includes('গ্রেড') || examTitle.includes('grade') || examTitle.includes('গ্রেড');
-        } else if (sub === 'বাংলা' || sub === 'ইংরেজি' || sub === 'গণিত' || sub === 'বিজ্ঞান') {
+        } else if (sub === 'বাংলা সাহিত্য' || sub === 'বাংলা') {
+          matchesSubject =
+            examSub === 'বাংলা' ||
+            examSub.includes('বাংলা সাহিত্য') ||
+            examTitle.includes('বাংলা সাহিত্য') ||
+            (examTitle.includes('বাংলা') && !examTitle.includes('বাংলাদেশ') && !examTitle.includes('ব্যাকরণ'));
+        } else if (sub === 'ইংরেজি' || sub === 'গণিত' || sub === 'বিজ্ঞান') {
           matchesSubject = examSub.includes(sub) || examTitle.includes(sub);
         } else {
           matchesSubject = examSub.includes(sub) || examTitle.includes(sub);
@@ -1274,6 +1298,11 @@ export default function HomeView({
       <div className="relative -mt-10 mb-2 flex items-center justify-center px-4">
         <div className="w-full max-w-5xl h-px bg-gradient-to-r from-transparent via-emerald-500/30 dark:via-emerald-400/25 to-transparent" />
       </div>
+
+      {/* Ongoing Published Courses Banner Carousel */}
+      <OngoingCourseBannerCarousel
+        onSelectCourse={(courseSlug) => setView('job-exam-batch', courseSlug)}
+      />
 
       {/* 2. Search & Subject Section */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">

@@ -248,6 +248,223 @@ async function startServer() {
   });
 
   // ==========================================
+  // JOB EXAM BATCH SERVER VERIFICATION ENDPOINTS
+  // ==========================================
+  async function verifyFirebaseIdTokenViaToolkit(idToken: string): Promise<{ uid: string; email?: string } | null> {
+    try {
+      const cfg = getFirebasePublicConfig();
+      if (!cfg.apiKey) return null;
+      const resp = await fetch(
+        `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(cfg.apiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ idToken }),
+          signal: AbortSignal.timeout(3500),
+        }
+      );
+      if (!resp.ok) return null;
+      const json: any = await resp.json();
+      const userObj = Array.isArray(json?.users) ? json.users[0] : null;
+      if (!userObj?.localId) return null;
+      return {
+        uid: String(userObj.localId),
+        email: userObj.email ? String(userObj.email) : undefined,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  app.post("/api/job-exam-batch/verify-course-access", async (req, res) => {
+    try {
+      const authHeader = req.headers.authorization;
+      if (!authHeader || !authHeader.startsWith("Bearer ")) {
+        return res.status(401).json({ success: false, hasAccess: false, message: "লগইন প্রয়োজন।" });
+      }
+      const idToken = authHeader.split(" ")[1];
+      const verifiedUser = await verifyFirebaseIdTokenViaToolkit(idToken);
+      if (!verifiedUser) {
+        return res.status(401).json({ success: false, hasAccess: false, message: "অবৈধ বা মেয়াদোত্তীর্ণ সেশন।" });
+      }
+
+      const courseId = String(req.body?.courseId || "").trim();
+      if (!courseId) {
+        return res.status(400).json({ success: false, hasAccess: false, message: "Course ID প্রয়োজন।" });
+      }
+
+      const { projectId, databaseId } = getFirebasePublicConfig();
+      const baseDocUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId)}/documents`;
+
+      const [courseRes, enrollRes] = await Promise.all([
+        fetch(`${baseDocUrl}/jobExamCourses/${encodeURIComponent(courseId)}`, {
+          headers: { Authorization: `Bearer ${idToken}` },
+          signal: AbortSignal.timeout(3500),
+        }),
+        fetch(`${baseDocUrl}/jobExamEnrollments/${encodeURIComponent(`${verifiedUser.uid}_${courseId}`)}`, {
+          headers: { Authorization: `Bearer ${idToken}` },
+          signal: AbortSignal.timeout(3500),
+        }),
+      ]);
+
+      if (!courseRes.ok) {
+        return res.status(404).json({ success: false, hasAccess: false, message: "কোর্সটি পাওয়া যায়নি।" });
+      }
+
+      const courseDoc: any = await courseRes.json();
+      const courseStatus = courseDoc?.fields?.status?.stringValue || "draft";
+      const isAdminEmail = (verifiedUser.email || "").toLowerCase().trim() === "pbprosen1971@gmail.com";
+
+      if (courseStatus !== "published" && !isAdminEmail) {
+        return res.json({ success: true, hasAccess: false, coursePublished: false, enrollmentStatus: "none" });
+      }
+
+      if (isAdminEmail) {
+        return res.json({ success: true, hasAccess: true, coursePublished: courseStatus === "published", enrollmentStatus: "admin" });
+      }
+
+      if (!enrollRes.ok) {
+        return res.json({ success: true, hasAccess: false, coursePublished: true, enrollmentStatus: "none" });
+      }
+
+      const enrollDoc: any = await enrollRes.json();
+      const enrollStatus = enrollDoc?.fields?.status?.stringValue || "revoked";
+      return res.json({
+        success: true,
+        hasAccess: enrollStatus === "active",
+        coursePublished: true,
+        enrollmentStatus: enrollStatus,
+      });
+    } catch (err: any) {
+      console.warn("verify-course-access error:", err?.message || err);
+      return res.status(500).json({ success: false, hasAccess: false, message: "সার্ভার যাচাইকরণে ত্রুটি হয়েছে।" });
+    }
+  });
+
+  app.post("/api/job-exam-batch/verify-purchase-submission", async (req, res) => {
+    try {
+      const authHeader = req.headers.authorization;
+      if (!authHeader || !authHeader.startsWith("Bearer ")) {
+        return res.status(401).json({ success: false, message: "অননুমোদিত অনুরোধ। প্রথমে লগইন করুন।" });
+      }
+      const idToken = authHeader.split(" ")[1];
+      const verifiedUser = await verifyFirebaseIdTokenViaToolkit(idToken);
+      if (!verifiedUser) {
+        return res.status(401).json({ success: false, message: "অবৈধ বা মেয়াদোত্তীর্ণ সেশন। পুনরায় লগইন করুন।" });
+      }
+
+      const { courseId, transactionId, senderNumber, amount, couponCode } = req.body || {};
+      const cleanCourseId = String(courseId || "").trim();
+      const cleanTrx = String(transactionId || "").trim().toUpperCase();
+      const cleanSender = String(senderNumber || "").trim();
+      const cleanCoupon = String(couponCode || "").trim().toUpperCase().replace(/\s+/g, "");
+
+      if (!cleanCourseId || cleanTrx.length < 3 || cleanSender.length < 6) {
+        return res.status(400).json({ success: false, message: "সঠিক কোর্স, TrxID এবং প্রেরক নম্বর প্রদান করুন।" });
+      }
+
+      const { projectId, databaseId } = getFirebasePublicConfig();
+      const baseDocUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId)}/documents`;
+
+      const [courseRes, enrollRes, trxLockRes] = await Promise.all([
+        fetch(`${baseDocUrl}/jobExamCourses/${encodeURIComponent(cleanCourseId)}`, {
+          headers: { Authorization: `Bearer ${idToken}` },
+          signal: AbortSignal.timeout(3500),
+        }),
+        fetch(`${baseDocUrl}/jobExamEnrollments/${encodeURIComponent(`${verifiedUser.uid}_${cleanCourseId}`)}`, {
+          headers: { Authorization: `Bearer ${idToken}` },
+          signal: AbortSignal.timeout(3500),
+        }),
+        fetch(`${baseDocUrl}/jobExamTrxLocks/${encodeURIComponent(cleanTrx)}`, {
+          headers: { Authorization: `Bearer ${idToken}` },
+          signal: AbortSignal.timeout(3500),
+        }),
+      ]);
+
+      if (!courseRes.ok) {
+        return res.status(404).json({ success: false, message: "নির্বাচিত কোর্সটি পাওয়া যায়নি।" });
+      }
+
+      const courseDoc: any = await courseRes.json();
+      const courseStatus = courseDoc?.fields?.status?.stringValue || "draft";
+      if (courseStatus !== "published") {
+        return res.status(403).json({ success: false, message: "এই কোর্সটি বর্তমানে পাবলিক নয়।" });
+      }
+
+      const feeVal = Number(
+        courseDoc?.fields?.fee?.integerValue ??
+        courseDoc?.fields?.fee?.doubleValue ??
+        0
+      );
+      const courseCouponCode = String(courseDoc?.fields?.couponCode?.stringValue || "")
+        .trim()
+        .toUpperCase()
+        .replace(/\s+/g, "");
+      const courseDiscountPct = Math.min(
+        100,
+        Math.max(
+          0,
+          Number(
+            courseDoc?.fields?.couponDiscountPercent?.integerValue ??
+            courseDoc?.fields?.couponDiscountPercent?.doubleValue ??
+            0
+          )
+        )
+      );
+
+      let expectedFee = feeVal;
+      let appliedDiscountPct = 0;
+
+      if (cleanCoupon) {
+        if (!courseCouponCode || courseDiscountPct <= 0 || cleanCoupon !== courseCouponCode) {
+          return res.status(400).json({
+            success: false,
+            message: "প্রদত্ত কুপন কোডটি সঠিক নয় বা এই কোর্সের জন্য প্রযোজ্য নয়।",
+          });
+        }
+        appliedDiscountPct = courseDiscountPct;
+        expectedFee = Math.max(0, Math.round((feeVal * (100 - courseDiscountPct)) / 100));
+      }
+
+      if (Number(amount) !== expectedFee) {
+        return res.status(400).json({
+          success: false,
+          message: `কোর্স ফি ৳${expectedFee} এর সাথে প্রদত্ত টাকার পরিমাণ মিলছে না।`,
+        });
+      }
+
+      if (enrollRes.ok) {
+        const enrollDoc: any = await enrollRes.json();
+        if (enrollDoc?.fields?.status?.stringValue === "active") {
+          return res.status(409).json({
+            success: false,
+            alreadyEnrolled: true,
+            message: "আপনি ইতিমধ্যে এই কোর্সটিতে এনরোল্ড রয়েছেন।",
+          });
+        }
+      }
+
+      if (trxLockRes.ok) {
+        return res.status(409).json({
+          success: false,
+          duplicateTrx: true,
+          message: "এই ট্রানজেকশন আইডিটি (TrxID) ইতিপূর্বে সাবমিট করা হয়েছে। অনুগ্রহ করে সঠিক TrxID দিন।",
+        });
+      }
+
+      return res.json({
+        success: true,
+        uid: verifiedUser.uid,
+        verifiedAmount: expectedFee,
+        discountPercent: appliedDiscountPct,
+      });
+    } catch (err: any) {
+      console.warn("verify-purchase-submission error:", err?.message || err);
+      return res.status(500).json({ success: false, message: "সার্ভার পেমেন্ট যাচাইকরণে সমস্যা হয়েছে।" });
+    }
+  });
+
+  // ==========================================
   // GOOGLE SHEETS SECURE BACKEND INTEGRATION
   // ==========================================
 
@@ -1769,14 +1986,647 @@ async function startServer() {
     return out;
   }
 
-  // Explicit XML and TXT handlers for Search Engine Crawlers
-  app.get("/sitemap.xml", (_req, res) => {
+  // ==========================================
+  // DYNAMIC OPENGRAPH / LINK PREVIEW FOR JOB EXAM BATCH COURSES (/job-exam-batch/:slug)
+  // ==========================================
+  interface ServerJobCourseMeta {
+    id: string;
+    title: string;
+    slug: string;
+    fee: number;
+    bannerUrl: string;
+    description: string;
+    totalExamsCount: number;
+    targetPosts: string[];
+    marksDistribution: Array<{ subject: string; marks: string; syllabusTopics?: string }>;
+    createdAt: string;
+    updatedAt: string;
+    status: string;
+  }
+
+  const jobCourseMetaCache = new Map<string, { data: ServerJobCourseMeta | null; expiresAt: number }>();
+
+  function toServerBengaliDigits(num: number | string): string {
+    const digits = ["০", "১", "২", "৩", "৪", "৫", "৬", "৭", "৮", "৯"];
+    return String(num).replace(/\d/g, (d) => digits[Number(d)] ?? d);
+  }
+
+  function decodeFirestoreJobCourseDoc(docObj: any, fallbackSlug: string): ServerJobCourseMeta | null {
+    if (!docObj || !docObj.fields) return null;
+    const f = docObj.fields;
+    const status = f.status?.stringValue || "draft";
+    if (status !== "published") return null;
+
+    const docNameParts = typeof docObj.name === "string" ? docObj.name.split("/") : [];
+    const docId = docNameParts[docNameParts.length - 1] || fallbackSlug;
+
+    const feeRaw = f.fee?.integerValue ?? f.fee?.doubleValue ?? f.fee?.stringValue ?? 0;
+    const examsRaw =
+      f.totalExamsCount?.integerValue ?? f.totalExamsCount?.doubleValue ?? f.totalExamsCount?.stringValue ?? 0;
+
+    const targetPosts: string[] = Array.isArray(f.targetPosts?.arrayValue?.values)
+      ? f.targetPosts.arrayValue.values
+          .map((v: any) => String(v?.stringValue || "").trim())
+          .filter(Boolean)
+      : [];
+
+    const marksDistribution = Array.isArray(f.marksDistribution?.arrayValue?.values)
+      ? f.marksDistribution.arrayValue.values
+          .map((v: any) => {
+            const mf = v?.mapValue?.fields || {};
+            return {
+              subject: String(mf.subject?.stringValue || "").trim(),
+              marks: String(mf.marks?.stringValue ?? mf.marks?.integerValue ?? mf.marks?.doubleValue ?? "").trim(),
+              syllabusTopics: String(mf.syllabusTopics?.stringValue || "").trim(),
+            };
+          })
+          .filter((m: { subject: string }) => Boolean(m.subject))
+      : [];
+
+    return {
+      id: docId,
+      title: f.title?.stringValue || "Job Exam Batch — Medha Exam",
+      slug: f.slug?.stringValue || docId,
+      fee: Number(feeRaw) || 0,
+      bannerUrl: f.bannerUrl?.stringValue || "",
+      description: f.description?.stringValue || "",
+      totalExamsCount: Number(examsRaw) || 0,
+      targetPosts,
+      marksDistribution,
+      createdAt: f.createdAt?.stringValue || "",
+      updatedAt: f.updatedAt?.stringValue || f.createdAt?.stringValue || "",
+      status,
+    };
+  }
+
+  async function fetchPublishedJobCourseForMeta(rawSlug: string): Promise<ServerJobCourseMeta | null> {
+    let cleanSlug = rawSlug;
+    try {
+      cleanSlug = decodeURIComponent(rawSlug);
+    } catch {
+      // keep rawSlug
+    }
+    cleanSlug = cleanSlug.trim().replace(/\/+$/, "");
+    if (!cleanSlug) return null;
+
+    const now = Date.now();
+    const cached = jobCourseMetaCache.get(cleanSlug);
+    if (cached && cached.expiresAt > now) {
+      return cached.data;
+    }
+
+    const { projectId, apiKey, databaseId } = getFirebasePublicConfig();
+    if (!projectId) return null;
+
+    const keyQuery = apiKey ? `?key=${encodeURIComponent(apiKey)}` : "";
+    const baseDocUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId)}/documents`;
+
+    let foundCourse: ServerJobCourseMeta | null = null;
+
+    // 1. Direct doc ID lookup (passes Firestore allow get rule when status == 'published')
+    try {
+      const docRes = await fetch(
+        `${baseDocUrl}/jobExamCourses/${encodeURIComponent(cleanSlug)}${keyQuery}`,
+        { signal: AbortSignal.timeout(2500) }
+      );
+      if (docRes.ok) {
+        const docJson = await docRes.json();
+        foundCourse = decodeFirestoreJobCourseDoc(docJson, cleanSlug);
+      }
+    } catch {
+      // continue to list query
+    }
+
+    // 2. Single-field query on status == 'published' (passes Firestore allow list rule without composite index)
+    if (!foundCourse) {
+      try {
+        const queryRes = await fetch(`${baseDocUrl}:runQuery${keyQuery}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            structuredQuery: {
+              from: [{ collectionId: "jobExamCourses" }],
+              where: {
+                fieldFilter: {
+                  field: { fieldPath: "status" },
+                  op: "EQUAL",
+                  value: { stringValue: "published" },
+                },
+              },
+              limit: 200,
+            },
+          }),
+          signal: AbortSignal.timeout(3000),
+        });
+
+        if (queryRes.ok) {
+          const rows = await queryRes.json();
+          if (Array.isArray(rows)) {
+            const lowerTarget = cleanSlug.toLowerCase();
+            for (const row of rows) {
+              if (!row?.document) continue;
+              const decoded = decodeFirestoreJobCourseDoc(row.document, cleanSlug);
+              if (!decoded) continue;
+              if (
+                decoded.id === cleanSlug ||
+                decoded.slug === cleanSlug ||
+                decoded.slug.toLowerCase() === lowerTarget
+              ) {
+                foundCourse = decoded;
+                break;
+              }
+            }
+          }
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    if (jobCourseMetaCache.size > 200) {
+      jobCourseMetaCache.clear();
+    }
+    jobCourseMetaCache.set(cleanSlug, {
+      data: foundCourse,
+      expiresAt: now + ARTICLE_META_CACHE_TTL_MS,
+    });
+
+    return foundCourse;
+  }
+
+  function injectJobCourseMetaTags(
+    html: string,
+    course: ServerJobCourseMeta,
+    publicOrigin: string
+  ): string {
+    const shareSlug = course.slug || course.id;
+    const encodedSlug = encodeURIComponent(shareSlug);
+    const courseUrl = `${publicOrigin}/job-exam-batch/${encodedSlug}`;
+    const pageTitle = `${course.title} — Medha Exam`;
+    const feeSummary = `কোর্স ফি: ৳${toServerBengaliDigits(course.fee)} · মোট ${toServerBengaliDigits(course.totalExamsCount)}টি অনলাইন MCQ পরীক্ষা`;
+    const cleanedDesc = (course.description || "").replace(/\s+/g, " ").trim();
+    const description = cleanedDesc
+      ? `${cleanedDesc.slice(0, 150)}${cleanedDesc.length > 150 ? "..." : ""} (${feeSummary})`
+      : `${course.title} — ${feeSummary}। Medha Exam-এ আজই এনরোল করুন।`;
+
+    const rawBanner = (course.bannerUrl || "").trim();
+    let imageUrl = `${publicOrigin}/og-image.png`;
+    let isDefault = true;
+    if (rawBanner && !rawBanner.startsWith("data:")) {
+      if (rawBanner.startsWith("http://res.cloudinary.com/")) {
+        imageUrl = rawBanner.replace(/^http:\/\//i, "https://");
+        isDefault = false;
+      } else if (rawBanner.startsWith("/")) {
+        imageUrl = `${publicOrigin}${rawBanner}`;
+        isDefault = false;
+      } else if (/^https?:\/\//i.test(rawBanner)) {
+        imageUrl = rawBanner;
+        isDefault = false;
+      }
+    }
+    const secureImageUrl = imageUrl.replace(/^http:\/\//i, "https://");
+    const cleanImgPath = imageUrl.split("?")[0].toLowerCase();
+    let mimeType: string | null = isDefault ? "image/png" : null;
+    if (!isDefault) {
+      if (cleanImgPath.endsWith(".png")) mimeType = "image/png";
+      else if (cleanImgPath.endsWith(".jpg") || cleanImgPath.endsWith(".jpeg")) mimeType = "image/jpeg";
+      else if (cleanImgPath.endsWith(".webp")) mimeType = "image/webp";
+      else if (cleanImgPath.endsWith(".gif")) mimeType = "image/gif";
+    }
+
+    const escTitle = escapeHtmlAttr(pageTitle);
+    const escPlainTitle = escapeHtmlAttr(course.title);
+    const escDesc = escapeHtmlAttr(description);
+    const escFullDesc = escapeHtmlAttr(cleanedDesc || description);
+    const escUrl = escapeHtmlAttr(courseUrl);
+    const escImg = escapeHtmlAttr(imageUrl);
+    const escSecureImg = escapeHtmlAttr(secureImageUrl);
+
+    let out = html;
+    out = out.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escTitle}</title>`);
+
+    out = out
+      .replace(/<meta\s+name=["']description["'][^>]*>\s*/gi, "")
+      .replace(/<link\s+rel=["']canonical["'][^>]*>\s*/gi, "")
+      .replace(/<meta\s+property=["']og:[^"']+["'][^>]*>\s*/gi, "")
+      .replace(/<meta\s+name=["']twitter:[^"']+["'][^>]*>\s*/gi, "")
+      .replace(/<meta\s+property=["']article:[^"']+["'][^>]*>\s*/gi, "")
+      .replace(/<script\s+type=["']application\/ld\+json["'][^>]*>[\s\S]*?<\/script>/gi, "");
+
+    const teachesList = course.marksDistribution
+      .map((m) => (m.syllabusTopics ? `${m.subject} (${m.syllabusTopics})` : m.subject))
+      .filter(Boolean);
+
+    const schemaJson = {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "Course",
+          "@id": `${courseUrl}#course`,
+          name: course.title,
+          description: cleanedDesc || description,
+          image: imageUrl,
+          url: courseUrl,
+          inLanguage: "bn",
+          ...(course.targetPosts.length > 0 ? { about: course.targetPosts } : {}),
+          ...(teachesList.length > 0 ? { teaches: teachesList } : {}),
+          ...(course.createdAt ? { datePublished: course.createdAt } : {}),
+          ...(course.updatedAt ? { dateModified: course.updatedAt } : {}),
+          provider: {
+            "@type": "EducationalOrganization",
+            name: "Medha Exam",
+            url: `${publicOrigin}/`,
+            sameAs: "https://www.facebook.com/medhaexam",
+            logo: `${publicOrigin}/icon-512.png`,
+          },
+          hasCourseInstance: {
+            "@type": "CourseInstance",
+            courseMode: "online",
+            inLanguage: "bn",
+          },
+          offers: {
+            "@type": "Offer",
+            price: String(course.fee || 0),
+            priceCurrency: "BDT",
+            availability: "https://schema.org/InStock",
+            url: courseUrl,
+          },
+        },
+        {
+          "@type": "BreadcrumbList",
+          itemListElement: [
+            { "@type": "ListItem", position: 1, name: "হোম", item: `${publicOrigin}/` },
+            { "@type": "ListItem", position: 2, name: "Job এক্সাম ব্যাচ", item: `${publicOrigin}/job-exam-batch` },
+            { "@type": "ListItem", position: 3, name: course.title, item: courseUrl },
+          ],
+        },
+      ],
+    };
+
+    const metaLines = [
+      `    <meta name="description" content="${escDesc}" />`,
+      `    <link rel="canonical" href="${escUrl}" />`,
+      `    <meta property="og:type" content="website" />`,
+      `    <meta property="og:site_name" content="Medha Exam" />`,
+      `    <meta property="og:title" content="${escTitle}" />`,
+      `    <meta property="og:description" content="${escDesc}" />`,
+      `    <meta property="og:url" content="${escUrl}" />`,
+      `    <meta property="og:image" content="${escImg}" />`,
+      `    <meta property="og:image:secure_url" content="${escSecureImg}" />`,
+      ...(mimeType ? [`    <meta property="og:image:type" content="${escapeHtmlAttr(mimeType)}" />`] : []),
+      ...(isDefault
+        ? [`    <meta property="og:image:width" content="1200" />`, `    <meta property="og:image:height" content="630" />`]
+        : [`    <meta property="og:image:width" content="1280" />`, `    <meta property="og:image:height" content="720" />`]),
+      `    <meta property="og:image:alt" content="${escPlainTitle}" />`,
+      `    <meta property="og:locale" content="bn_BD" />`,
+      `    <meta name="twitter:card" content="summary_large_image" />`,
+      `    <meta name="twitter:site" content="@medhaexam" />`,
+      `    <meta name="twitter:title" content="${escTitle}" />`,
+      `    <meta name="twitter:description" content="${escDesc}" />`,
+      `    <meta name="twitter:image" content="${escImg}" />`,
+      `    <meta name="twitter:image:alt" content="${escPlainTitle}" />`,
+      `    <script type="application/ld+json">\n    ${JSON.stringify(schemaJson, null, 2)}\n    </script>`,
+    ].join("\n");
+
+    out = out.replace(/<\/head>/i, `${metaLines}\n  </head>`);
+
+    const targetPostsHtml =
+      course.targetPosts.length > 0
+        ? `<section style="margin-top: 18px;">
+            <h2 style="font-size: 18px; font-weight: 700; color: #0f172a; margin-bottom: 8px;">কোন কোন পদের জন্য উপযোগী</h2>
+            <p style="font-size: 15px; color: #334155;">${escapeHtmlAttr(course.targetPosts.join(" • "))}</p>
+          </section>`
+        : "";
+
+    const syllabusHtml =
+      course.marksDistribution.length > 0
+        ? `<section style="margin-top: 20px;">
+            <h2 style="font-size: 18px; font-weight: 700; color: #0f172a; margin-bottom: 10px;">মান বন্টন ও সিলেবাস</h2>
+            <ul style="padding-left: 20px; color: #334155;">
+              ${course.marksDistribution
+                .map(
+                  (m) =>
+                    `<li style="margin-bottom: 6px;"><strong>${escapeHtmlAttr(m.subject)}</strong> — নম্বর: ${escapeHtmlAttr(
+                      m.marks
+                    )}${m.syllabusTopics ? ` (সিলেবাস: ${escapeHtmlAttr(m.syllabusTopics)})` : ""}</li>`
+                )
+                .join("")}
+            </ul>
+          </section>`
+        : "";
+
+    const crawlerCourseHtml = `
+      <main id="seo-crawler-content" style="max-width: 900px; margin: 0 auto; padding: 32px 20px; font-family: 'Noto Sans Bengali', system-ui, sans-serif; color: #1e293b; line-height: 1.8;">
+        <article>
+          <header style="margin-bottom: 20px; border-bottom: 1px solid #e2e8f0; padding-bottom: 16px;">
+            <p style="font-size: 13px; color: #059669; font-weight: 700; margin: 0 0 6px 0;">Job এক্সাম ব্যাচ · ${escapeHtmlAttr(feeSummary)}</p>
+            <h1 style="font-size: 28px; font-weight: 800; color: #0f172a; margin: 0 0 10px 0;">${escPlainTitle}</h1>
+          </header>
+          ${!isDefault ? `<img src="${escImg}" alt="${escPlainTitle}" style="max-width: 100%; height: auto; border-radius: 12px; margin-bottom: 20px;" />` : ""}
+          <p style="font-size: 16px; color: #334155;">${escFullDesc}</p>
+          ${targetPostsHtml}
+          ${syllabusHtml}
+          <nav aria-label="কোর্স নেভিগেশন" style="margin-top: 28px; padding-top: 16px; border-top: 1px solid #e2e8f0; font-size: 14px;">
+            <a href="${publicOrigin}/job-exam-batch" style="color: #059669; text-decoration: underline; margin-right: 16px;">সকল Job এক্সাম ব্যাচ</a>
+            <a href="${publicOrigin}/live-exam" style="color: #059669; text-decoration: underline; margin-right: 16px;">লাইভ মডেল টেস্ট</a>
+            <a href="${publicOrigin}/" style="color: #059669; text-decoration: underline;">হোম পেজ</a>
+          </nav>
+        </article>
+      </main>`;
+
+    out = out.replace(/<main id="seo-crawler-content"[^>]*>[\s\S]*?<\/main>/i, crawlerCourseHtml);
+    return out;
+  }
+
+  // ==========================================
+  // DYNAMIC SITEMAP.XML & LLMS INDEX (WITH 5-MIN CACHE)
+  // ==========================================
+  const SITEMAP_BASE_URL = "https://medhaexam.site";
+  const DYNAMIC_SEO_INDEX_TTL_MS = 5 * 60 * 1000;
+  let dynamicSeoIndexCache: {
+    sitemapXml: string;
+    llmsFullTxt: string;
+    expiresAt: number;
+  } | null = null;
+
+  function escapeXmlServer(str: string): string {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&apos;");
+  }
+
+  async function buildDynamicSitemapAndLlmsIndex(): Promise<{ sitemapXml: string; llmsFullTxt: string } | null> {
+    const now = Date.now();
+    if (dynamicSeoIndexCache && dynamicSeoIndexCache.expiresAt > now) {
+      return {
+        sitemapXml: dynamicSeoIndexCache.sitemapXml,
+        llmsFullTxt: dynamicSeoIndexCache.llmsFullTxt,
+      };
+    }
+
+    const { projectId, apiKey, databaseId } = getFirebasePublicConfig();
+    if (!projectId) return null;
+
+    const keyParam = apiKey ? `?key=${encodeURIComponent(apiKey)}` : "";
+    const keyAndParam = apiKey ? `&key=${encodeURIComponent(apiKey)}` : "";
+    const baseDocUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId)}/documents`;
+
+    const fetchCourses = async (): Promise<ServerJobCourseMeta[]> => {
+      try {
+        const res = await fetch(`${baseDocUrl}:runQuery${keyParam}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            structuredQuery: {
+              from: [{ collectionId: "jobExamCourses" }],
+              where: {
+                fieldFilter: {
+                  field: { fieldPath: "status" },
+                  op: "EQUAL",
+                  value: { stringValue: "published" },
+                },
+              },
+              limit: 200,
+            },
+          }),
+          signal: AbortSignal.timeout(4000),
+        });
+        if (!res.ok) return [];
+        const rows = await res.json();
+        if (!Array.isArray(rows)) return [];
+        const seen = new Set<string>();
+        const list: ServerJobCourseMeta[] = [];
+        for (const row of rows) {
+          if (!row?.document) continue;
+          const decoded = decodeFirestoreJobCourseDoc(row.document, "");
+          if (!decoded || !decoded.slug || seen.has(decoded.slug)) continue;
+          seen.add(decoded.slug);
+          list.push(decoded);
+        }
+        return list;
+      } catch {
+        return [];
+      }
+    };
+
+    const fetchArticles = async () => {
+      const fetchCol = async (col: string) => {
+        try {
+          const res = await fetch(`${baseDocUrl}/${col}?pageSize=100${keyAndParam}`, {
+            signal: AbortSignal.timeout(4000),
+          });
+          if (!res.ok) return [];
+          const data = await res.json();
+          return Array.isArray(data?.documents) ? data.documents : [];
+        } catch {
+          return [];
+        }
+      };
+
+      const [lower, upper] = await Promise.all([fetchCol("articles"), fetchCol("Articles")]);
+      const seen = new Set<string>();
+      const list: Array<{ slug: string; title: string; category: string; description: string; lastmod: string }> = [];
+      const today = new Date().toISOString().slice(0, 10);
+
+      for (const d of [...lower, ...upper]) {
+        const f = d?.fields || {};
+        if ((f.status?.stringValue || "published") !== "published") continue;
+        const parts = String(d?.name || "").split("/");
+        const docId = parts[parts.length - 1] || "";
+        const slug = String(f.slug?.stringValue || docId).trim();
+        const title = String(f.title?.stringValue || "").trim();
+        if (!slug || !title || seen.has(slug)) continue;
+        seen.add(slug);
+        const dateRaw = String(f.updatedAt?.stringValue || f.publishedAt?.stringValue || f.createdAt?.stringValue || "");
+        const lastmod = /^\d{4}-\d{2}-\d{2}/.test(dateRaw) ? dateRaw.slice(0, 10) : today;
+        const shortDesc = String(f.shortDescription?.stringValue || "").replace(/\s+/g, " ").trim().slice(0, 160);
+        list.push({
+          slug,
+          title,
+          category: String(f.category?.stringValue || "প্রস্তুতি গাইডলাইন"),
+          description: shortDesc,
+          lastmod,
+        });
+      }
+      return list;
+    };
+
+    const [courses, articles] = await Promise.all([fetchCourses(), fetchArticles()]);
+    const today = new Date().toISOString().slice(0, 10);
+
+    const staticEntries: Array<{
+      loc: string;
+      lastmod: string;
+      changefreq: string;
+      priority: string;
+      imageUrl?: string;
+      imageTitle?: string;
+    }> = [
+      { loc: `${SITEMAP_BASE_URL}/`, lastmod: today, changefreq: "daily", priority: "1.0" },
+      { loc: `${SITEMAP_BASE_URL}/live-exam`, lastmod: today, changefreq: "daily", priority: "0.9" },
+      { loc: `${SITEMAP_BASE_URL}/job-exam-batch`, lastmod: today, changefreq: "daily", priority: "0.9" },
+      { loc: `${SITEMAP_BASE_URL}/job-questionbank`, lastmod: today, changefreq: "daily", priority: "0.9" },
+      { loc: `${SITEMAP_BASE_URL}/all-job-result`, lastmod: today, changefreq: "daily", priority: "0.9" },
+      { loc: `${SITEMAP_BASE_URL}/articles`, lastmod: today, changefreq: "daily", priority: "0.9" },
+      { loc: `${SITEMAP_BASE_URL}/study-materials`, lastmod: today, changefreq: "weekly", priority: "0.8" },
+      { loc: `${SITEMAP_BASE_URL}/age-calculator`, lastmod: today, changefreq: "monthly", priority: "0.8" },
+      { loc: `${SITEMAP_BASE_URL}/faq`, lastmod: today, changefreq: "monthly", priority: "0.7" },
+      { loc: `${SITEMAP_BASE_URL}/about-us`, lastmod: today, changefreq: "monthly", priority: "0.6" },
+      { loc: `${SITEMAP_BASE_URL}/contact-us`, lastmod: today, changefreq: "monthly", priority: "0.6" },
+      { loc: `${SITEMAP_BASE_URL}/terms-and-conditions`, lastmod: today, changefreq: "monthly", priority: "0.5" },
+      { loc: `${SITEMAP_BASE_URL}/privacy-policy`, lastmod: today, changefreq: "monthly", priority: "0.5" },
+    ];
+
+    const courseEntries = courses.map((c) => {
+      const dateRaw = c.updatedAt || c.createdAt || "";
+      const lastmod = /^\d{4}-\d{2}-\d{2}/.test(dateRaw) ? dateRaw.slice(0, 10) : today;
+      const cleanBanner = (c.bannerUrl || "").trim().replace(/^http:\/\/res\.cloudinary\.com\//i, "https://");
+      return {
+        loc: `${SITEMAP_BASE_URL}/job-exam-batch/${encodeURIComponent(c.slug)}`,
+        lastmod,
+        changefreq: "daily",
+        priority: "0.85",
+        imageUrl: /^https:\/\//i.test(cleanBanner) ? cleanBanner : undefined,
+        imageTitle: c.title,
+      };
+    });
+
+    const articleEntries = articles.map((a) => ({
+      loc: `${SITEMAP_BASE_URL}/article/${encodeURIComponent(a.slug)}`,
+      lastmod: a.lastmod,
+      changefreq: "weekly",
+      priority: "0.8",
+    }));
+
+    const allSitemapEntries: Array<{
+      loc: string;
+      lastmod: string;
+      changefreq: string;
+      priority: string;
+      imageUrl?: string;
+      imageTitle?: string;
+    }> = [...staticEntries, ...courseEntries, ...articleEntries];
+
+    const urlNodes = allSitemapEntries
+      .map((u) => {
+        const imgXml = u.imageUrl
+          ? `\n    <image:image>\n      <image:loc>${escapeXmlServer(u.imageUrl)}</image:loc>${
+              u.imageTitle ? `\n      <image:title>${escapeXmlServer(u.imageTitle)}</image:title>` : ""
+            }\n    </image:image>`
+          : "";
+        return `  <url>
+    <loc>${escapeXmlServer(u.loc)}</loc>
+    <lastmod>${escapeXmlServer(u.lastmod)}</lastmod>
+    <changefreq>${escapeXmlServer(u.changefreq)}</changefreq>
+    <priority>${escapeXmlServer(u.priority)}</priority>${imgXml}
+  </url>`;
+      })
+      .join("\n");
+
+    const sitemapXml = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+${urlNodes}
+</urlset>
+`;
+
+    const publicLlmsPath = path.join(process.cwd(), "public", "llms.txt");
+    const baseLlms = fs.existsSync(publicLlmsPath)
+      ? fs.readFileSync(publicLlmsPath, "utf-8").trim()
+      : "# Medha Exam (মেধা এক্সাম)\n> https://medhaexam.site/";
+
+    const coursesMd =
+      courses.length > 0
+        ? courses
+            .map((c) => {
+              const url = `${SITEMAP_BASE_URL}/job-exam-batch/${encodeURIComponent(c.slug)}`;
+              const marks = c.marksDistribution
+                .map((m) => `${m.subject} (${m.marks})${m.syllabusTopics ? `: ${m.syllabusTopics}` : ""}`)
+                .join("; ");
+              return [
+                `### ${c.title}`,
+                `- **URL**: ${url}`,
+                `- **Course Fee**: ৳${c.fee} BDT`,
+                `- **Total MCQ Exams**: ${c.totalExamsCount}`,
+                ...(c.targetPosts.length > 0 ? [`- **Target Posts**: ${c.targetPosts.join(", ")}`] : []),
+                ...(marks ? [`- **Marks Distribution & Syllabus**: ${marks}`] : []),
+                ...(c.description ? [`- **Summary**: ${c.description.replace(/\s+/g, " ").trim().slice(0, 300)}`] : []),
+              ].join("\n");
+            })
+            .join("\n\n")
+        : `- Browse active paid model test batches at ${SITEMAP_BASE_URL}/job-exam-batch`;
+
+    const articlesMd =
+      articles.length > 0
+        ? articles
+            .slice(0, 50)
+            .map(
+              (a) =>
+                `- [${a.title}](${SITEMAP_BASE_URL}/article/${encodeURIComponent(a.slug)}) — ${a.category}${
+                  a.description ? `: ${a.description}` : ""
+                }`
+            )
+            .join("\n")
+        : `- Read verified BCS & job preparation guides at ${SITEMAP_BASE_URL}/articles`;
+
+    const llmsFullTxt = `${baseLlms}\n\n---\n\n## Live Published Job Exam Batch Courses\n${coursesMd}\n\n## Published Preparation Articles & Guidelines\n${articlesMd}\n`;
+
+    dynamicSeoIndexCache = {
+      sitemapXml,
+      llmsFullTxt,
+      expiresAt: now + DYNAMIC_SEO_INDEX_TTL_MS,
+    };
+
+    return { sitemapXml, llmsFullTxt };
+  }
+
+  // Explicit XML and TXT handlers for Search Engine & AI Crawlers
+  app.get("/sitemap.xml", async (_req, res) => {
+    try {
+      const dynamicData = await buildDynamicSitemapAndLlmsIndex();
+      if (dynamicData?.sitemapXml) {
+        res.setHeader("Content-Type", "application/xml; charset=utf-8");
+        res.setHeader("Cache-Control", "public, max-age=300, s-maxage=600");
+        return res.status(200).send(dynamicData.sitemapXml);
+      }
+    } catch {
+      // fallback to static file below
+    }
     const distSitemap = path.join(process.cwd(), "dist", "sitemap.xml");
     const publicSitemap = path.join(process.cwd(), "public", "sitemap.xml");
     const sitemapPath = fs.existsSync(distSitemap) ? distSitemap : publicSitemap;
     res.setHeader("Content-Type", "application/xml; charset=utf-8");
     res.setHeader("Cache-Control", "public, max-age=3600");
     res.sendFile(sitemapPath);
+  });
+
+  app.get("/llms.txt", (_req, res) => {
+    const llmsPath = path.join(process.cwd(), "public", "llms.txt");
+    res.setHeader("Content-Type", "text/plain; charset=utf-8");
+    res.setHeader("Cache-Control", "public, max-age=3600");
+    res.sendFile(llmsPath);
+  });
+
+  app.get("/llms-full.txt", async (_req, res) => {
+    try {
+      const dynamicData = await buildDynamicSitemapAndLlmsIndex();
+      if (dynamicData?.llmsFullTxt) {
+        res.setHeader("Content-Type", "text/plain; charset=utf-8");
+        res.setHeader("Cache-Control", "public, max-age=300, s-maxage=600");
+        return res.status(200).send(dynamicData.llmsFullTxt);
+      }
+    } catch {
+      // fallback to static file below
+    }
+    const distLlmsFull = path.join(process.cwd(), "dist", "llms-full.txt");
+    const publicLlms = path.join(process.cwd(), "public", "llms.txt");
+    const filePath = fs.existsSync(distLlmsFull) ? distLlmsFull : publicLlms;
+    res.setHeader("Content-Type", "text/plain; charset=utf-8");
+    res.setHeader("Cache-Control", "public, max-age=3600");
+    res.sendFile(filePath);
   });
 
   app.get("/robots.txt", (_req, res) => {
@@ -1792,6 +2642,7 @@ async function startServer() {
   // In production, serve dedicated pre-rendered SEO static pages if available
   const SEO_STATIC_ROUTES = [
     '/live-exam',
+    '/job-exam-batch',
     '/job-questionbank',
     '/all-job-result',
     '/study-materials',
@@ -1836,6 +2687,29 @@ async function startServer() {
       }
     });
 
+    // Inject course-specific OG/Twitter meta tags in dev SSR before vite.middlewares
+    app.get(["/job-exam-batch/:slug", "/job-exam-batch/:slug/"], async (req, res, next) => {
+      try {
+        const slugParam = req.params.slug || "";
+        if (/\.(js|mjs|ts|tsx|css|png|jpg|jpeg|webp|gif|svg|ico|json|map|woff2?)$/i.test(slugParam)) {
+          return next();
+        }
+        const course = await fetchPublishedJobCourseForMeta(slugParam);
+        const templatePath = path.join(process.cwd(), "index.html");
+        let html = fs.readFileSync(templatePath, "utf-8");
+        if (course) {
+          const publicOrigin = resolveServerOrigin(req);
+          html = injectJobCourseMetaTags(html, course, publicOrigin);
+        }
+        const transformedHtml = await vite.transformIndexHtml(req.originalUrl, html);
+        res.status(200).setHeader("Content-Type", "text/html; charset=utf-8");
+        return res.end(transformedHtml);
+      } catch (err) {
+        console.warn("Dev job-course meta injection fallback:", err);
+        return next();
+      }
+    });
+
     app.use(vite.middlewares);
   } else {
     // Consolidate trailing slashes safely using raw req.path check (avoids Express non-strict loop)
@@ -1875,6 +2749,37 @@ async function startServer() {
         return res.status(200).send(rawHtml);
       } catch (err) {
         console.warn("Prod article meta injection fallback:", err);
+        return next();
+      }
+    });
+
+    // Server-rendered OG/Twitter meta tags with 16:9 banner preview for shared Job Exam Batch courses
+    app.get("/job-exam-batch/:slug", async (req, res, next) => {
+      try {
+        const slugParam = req.params.slug || "";
+        if (/\.(js|mjs|ts|tsx|css|png|jpg|jpeg|webp|gif|svg|ico|json|map|woff2?)$/i.test(slugParam)) {
+          return next();
+        }
+        const indexPath = path.join(distPath, "index.html");
+        if (!fs.existsSync(indexPath)) return next();
+
+        const course = await fetchPublishedJobCourseForMeta(slugParam);
+        const publicOrigin = resolveServerOrigin(req);
+        const rawHtml = fs.readFileSync(indexPath, "utf-8");
+
+        if (course) {
+          const shareSlug = course.slug || course.id;
+          const canonicalUrl = `${publicOrigin}/job-exam-batch/${encodeURIComponent(shareSlug)}`;
+          res.setHeader("Link", `<${canonicalUrl}>; rel="canonical"`);
+          res.setHeader("Content-Type", "text/html; charset=utf-8");
+          res.setHeader("Cache-Control", "public, max-age=60, s-maxage=120");
+          return res.status(200).send(injectJobCourseMetaTags(rawHtml, course, publicOrigin));
+        }
+
+        res.setHeader("Content-Type", "text/html; charset=utf-8");
+        return res.status(200).send(rawHtml);
+      } catch (err) {
+        console.warn("Prod job-course meta injection fallback:", err);
         return next();
       }
     });

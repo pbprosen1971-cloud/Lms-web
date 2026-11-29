@@ -151,11 +151,11 @@ export const AdminCsvDiagnosticsTab: React.FC<AdminCsvDiagnosticsTabProps> = ({
       let issueDescription = 'প্রশ্নটির বিষয় হোম পেজ ক্যাটাগরির সাথে যথাযথভাবে সিঙ্কড আছে।';
 
       const KNOWN_HOME_SUBJECTS = [
-        'বাংলা',
+        'বাংলা সাহিত্য',
         'ইংরেজি',
         'গণিত',
         'বাংলাদেশ বিষয়াবলি -GK',
-        'আন্তর্জাতিক সাধারন জ্ঞান',
+        'আন্তর্জাতিক বিষয়াবলি-GK',
         'ICT',
         'বিজ্ঞান',
         'বাংলা ব্যাকরণ',
@@ -175,7 +175,7 @@ export const AdminCsvDiagnosticsTab: React.FC<AdminCsvDiagnosticsTabProps> = ({
         issueDescription = `পরীক্ষার সাধারণ বিষয় '${storedSub}' সংরক্ষিত ছিল, যা নির্দিষ্ট বিষয় নয়। হোম পেজে এটি স্বয়ংক্রিয়ভাবে '${detectedSub}' বিভাগে প্রদর্শিত হচ্ছে।`;
       } else if (storedSub === 'GK' || storedSub === 'সাধারণ জ্ঞান') {
         status = 'fallback_detected';
-        homePageCategory = detectedSub.includes('আন্তর্জাতিক') ? 'আন্তর্জাতিক সাধারন জ্ঞান' : 'বাংলাদেশ বিষয়াবলি -GK';
+        homePageCategory = detectedSub.includes('আন্তর্জাতিক') ? 'আন্তর্জাতিক বিষয়াবলি-GK' : 'বাংলাদেশ বিষয়াবলি -GK';
         issueDescription = `'${storedSub}' সাধারণ ট্যাগ ছিল। হোম পেজের ফিল্টারের সাথে মিলিয়ে '${homePageCategory}' এ সিঙ্ক করা হয়েছে।`;
       } else if (!KNOWN_HOME_SUBJECTS.includes(storedSub) && !DOPTOR_LIST.includes(storedSub)) {
         status = 'mismatch';
@@ -201,12 +201,12 @@ export const AdminCsvDiagnosticsTab: React.FC<AdminCsvDiagnosticsTabProps> = ({
   // Aggregate Home Page Impact Matrix
   const homeCategoryMatrix = useMemo(() => {
     const counts: Record<string, number> = {
-      'বাংলা': 0,
+      'বাংলা সাহিত্য': 0,
       'বাংলা ব্যাকরণ': 0,
       'ইংরেজি': 0,
       'গণিত': 0,
       'বাংলাদেশ বিষয়াবলি -GK': 0,
-      'আন্তর্জাতিক সাধারন জ্ঞান': 0,
+      'আন্তর্জাতিক বিষয়াবলি-GK': 0,
       'ICT': 0,
       'বিজ্ঞান': 0,
       'নৈতিকতা মূল্যবোধ ও সুশাসন': 0,
@@ -412,6 +412,7 @@ export const AdminCsvDiagnosticsTab: React.FC<AdminCsvDiagnosticsTabProps> = ({
 
   const getSubjectIcon = (subName: string) => {
     switch (subName) {
+      case 'বাংলা সাহিত্য':
       case 'বাংলা':
         return <BookOpen className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />;
       case 'বাংলা ব্যাকরণ':
@@ -422,6 +423,7 @@ export const AdminCsvDiagnosticsTab: React.FC<AdminCsvDiagnosticsTabProps> = ({
         return <Calculator className="h-4 w-4 text-amber-600 dark:text-amber-400" />;
       case 'বাংলাদেশ বিষয়াবলি -GK':
         return <Landmark className="h-4 w-4 text-rose-600 dark:text-rose-400" />;
+      case 'আন্তর্জাতিক বিষয়াবলি-GK':
       case 'আন্তর্জাতিক সাধারন জ্ঞান':
         return <Globe className="h-4 w-4 text-purple-600 dark:text-purple-400" />;
       case 'ICT':

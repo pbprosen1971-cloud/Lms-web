@@ -49,12 +49,12 @@ interface QuestionManagementViewProps {
 }
 
 export const HOME_SUBJECT_OPTIONS = [
-  'বাংলা',
+  'বাংলা সাহিত্য',
   'বাংলা ব্যাকরণ',
   'ইংরেজি',
   'গণিত',
   'বাংলাদেশ বিষয়াবলি -GK',
-  'আন্তর্জাতিক সাধারন জ্ঞান',
+  'আন্তর্জাতিক বিষয়াবলি-GK',
   'ICT',
   'বিজ্ঞান',
   'নৈতিকতা মূল্যবোধ ও সুশাসন',
@@ -287,8 +287,8 @@ export const QuestionManagementView: React.FC<QuestionManagementViewProps> = ({
           const qSub = (q.subject || '').trim();
           if (selectedSubject === 'বিজ্ঞান' && (qSub.includes('বিজ্ঞান') || qSub.toLowerCase().includes('science'))) {
             // match science variations
-          } else if (selectedSubject === 'বাংলা' && qSub.includes('বাংলা')) {
-            // match bangla variations
+          } else if (selectedSubject === 'বাংলা সাহিত্য' && (qSub === 'বাংলা' || qSub === 'বাংলা সাহিত্য' || qSub === 'বাংলা ভাষা ও সাহিত্য')) {
+            // match bangla literature variations
           } else if (selectedSubject === 'ইংরেজি' && (qSub.includes('ইংরেজি') || qSub.toLowerCase().includes('english'))) {
             // match english variations
           } else if (selectedSubject === 'গণিত' && (qSub.includes('গণিত') || qSub.toLowerCase().includes('math'))) {
@@ -360,7 +360,13 @@ export const QuestionManagementView: React.FC<QuestionManagementViewProps> = ({
     setEditCorrectAnswer(typeof q.correctAnswer === 'number' ? q.correctAnswer : 0);
     setEditExplanation(q.explanation || '');
 
-    const currentSub = (q.subject || '').trim();
+    const rawSub = (q.subject || '').trim();
+    const currentSub =
+      (rawSub === 'বাংলা' || rawSub === 'বাংলা ভাষা ও সাহিত্য')
+        ? 'বাংলা সাহিত্য'
+        : (rawSub === 'আন্তর্জাতিক সাধারন জ্ঞান' || rawSub === 'আন্তর্জাতিক সাধারণ জ্ঞান')
+          ? 'আন্তর্জাতিক বিষয়াবলি-GK'
+          : rawSub;
     if (HOME_SUBJECT_OPTIONS.includes(currentSub)) {
       setEditSubject(currentSub);
       setCustomSubject('');
@@ -504,6 +510,7 @@ export const QuestionManagementView: React.FC<QuestionManagementViewProps> = ({
   // Helper color map for subjects
   const getSubjectBadgeStyle = (subjectName: string) => {
     switch (subjectName) {
+      case 'বাংলা সাহিত্য':
       case 'বাংলা':
       case 'বাংলা ব্যাকরণ':
         return 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800';
@@ -514,6 +521,7 @@ export const QuestionManagementView: React.FC<QuestionManagementViewProps> = ({
       case 'বাংলাদেশ বিষয়াবলি -GK':
       case 'বাংলাদেশ বিষয়াবলী':
         return 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800';
+      case 'আন্তর্জাতিক বিষয়াবলি-GK':
       case 'আন্তর্জাতিক সাধারন জ্ঞান':
       case 'আন্তর্জাতিক বিষয়াবলি':
         return 'bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800';

@@ -9,7 +9,7 @@ export function detectQuestionSubject(
   explanation?: string
 ): string {
   const content = `${text || ''} ${(options || []).join(' ')} ${explanation || ''}`.trim();
-  if (!content) return 'বাংলা';
+  if (!content) return 'বাংলা সাহিত্য';
 
   const lowerContent = content.toLowerCase();
 
@@ -66,12 +66,12 @@ export function detectQuestionSubject(
     return 'ভূগোল';
   }
 
-  // 7. INTERNATIONAL GK / আন্তর্জাতিক সাধারন জ্ঞান
+  // 7. INTERNATIONAL GK / আন্তর্জাতিক বিষয়াবলি-GK
   const hasIntlGkKeywords =
     /(জাতিসংঘ|ইউনেস্কো|ইউনিসেফ|বিশ্বব্যাংক|আইএমএফ|সার্ক|আসিয়ান|ন্যাটো|ইউরোপীয় ইউনিয়ন|নোবেল পুরস্কার|অস্কার|অলিম্পিক|বিশ্বকাপ|সদর দপ্তর|মহাসাগর|প্রশান্ত মহাসাগর|আটলান্টিক|ভারত মহাসাগর|প্রণালী|সুয়েজ খাল|পানামা খাল|রাজধানী|মুদ্রা|পার্লামেন্ট|রাষ্ট্রদূত|আন্তর্জাতিক আদালত|হেগ|জেনেভা|নিউইয়র্ক|রোম|প্যারিস|লন্ডন|ওয়াশিংটন|চীন|রাশিয়া|ভারত|যুক্তরাষ্ট্র|যুক্তরাজ্য|ইউক্রেন|ফিলিস্তিন|ইসরায়েল|মধ্যপ্রাচ্য|বিশ্ব স্বাস্থ্য সংস্থা|who|unicef|unesco|uno|nato|saarc)/i.test(content);
 
   if (hasIntlGkKeywords) {
-    return 'আন্তর্জাতিক সাধারন জ্ঞান';
+    return 'আন্তর্জাতিক বিষয়াবলি-GK';
   }
 
   // 8. BANGLADESH GK / বাংলাদেশ বিষয়াবলি -GK
@@ -95,9 +95,9 @@ export function detectQuestionSubject(
     /(সাহিত্য|কবি|উপন্যাস|নাটক|ছোটগল্প|কাব্যগ্রন্থ|মহাকাব্য|চর্যাপদ|মঙ্গলকাব্য|শ্রীকৃষ্ণকীর্তন|রবীন্দ্রনাথ ঠাকুর|কাজী নজরুল ইসলাম|মাইকেল মধুসূদন দত্ত|বঙ্কিমচন্দ্র চট্টোপাধ্যায়|শরৎচন্দ্র চট্টোপাধ্যায়|মীর মশাররফ হোসেন|জসীম উদ্‌দীন|জীবনানন্দ দাশ|শামসুর রাহমান|হুমায়ূন আহমেদ|সেলিনা হোসেন|সুফিয়া কামাল|বেগম রোকেয়া|রচয়িতা|কার রচনা|কোন যুগের নিদর্শন)/.test(content);
 
   if (hasBanglaLitKeywords) {
-    return 'বাংলা';
+    return 'বাংলা সাহিত্য';
   }
 
-  // Default to বাংলা if Bengali text
-  return 'বাংলা';
+  // Default to বাংলা সাহিত্য if Bengali text
+  return 'বাংলা সাহিত্য';
 }

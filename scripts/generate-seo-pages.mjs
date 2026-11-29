@@ -81,9 +81,102 @@ async function fetchCollectionDocs(collectionName, pageSize = 50) {
   }
 }
 
+async function fetchPublishedJobCourses() {
+  const { projectId, apiKey, databaseId } = getFirebasePublicConfig();
+  const keyParam = apiKey ? `?key=${encodeURIComponent(apiKey)}` : '';
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId)}/documents:runQuery${keyParam}`;
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        structuredQuery: {
+          from: [{ collectionId: 'jobExamCourses' }],
+          where: {
+            fieldFilter: {
+              field: { fieldPath: 'status' },
+              op: 'EQUAL',
+              value: { stringValue: 'published' },
+            },
+          },
+          limit: 200,
+        },
+      }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) return [];
+    const rows = await res.json();
+    if (!Array.isArray(rows)) return [];
+    const today = new Date().toISOString().slice(0, 10);
+    const seenSlugs = new Set();
+    const courses = [];
+    for (const row of rows) {
+      const d = row?.document;
+      if (!d || !d.fields) continue;
+      const f = d.fields;
+      const status = f.status?.stringValue || 'draft';
+      if (status !== 'published') continue;
+      const parts = (d.name || '').split('/');
+      const docId = parts[parts.length - 1] || '';
+      const slug = (f.slug?.stringValue || docId).trim();
+      const title = (f.title?.stringValue || '').trim();
+      if (!slug || !title || seenSlugs.has(slug)) continue;
+      seenSlugs.add(slug);
+
+      const fee = Number(f.fee?.integerValue ?? f.fee?.doubleValue ?? f.fee?.stringValue ?? 0) || 0;
+      const totalExamsCount =
+        Number(f.totalExamsCount?.integerValue ?? f.totalExamsCount?.doubleValue ?? f.totalExamsCount?.stringValue ?? 0) || 0;
+      const rawBanner = (f.bannerUrl?.stringValue || '').trim();
+      const bannerUrl = rawBanner.startsWith('http://res.cloudinary.com/')
+        ? rawBanner.replace(/^http:\/\//i, 'https://')
+        : /^https?:\/\//i.test(rawBanner)
+        ? rawBanner
+        : rawBanner.startsWith('/')
+        ? `${BASE_URL}${rawBanner}`
+        : '';
+
+      const targetPosts = Array.isArray(f.targetPosts?.arrayValue?.values)
+        ? f.targetPosts.arrayValue.values.map((v) => String(v?.stringValue || '').trim()).filter(Boolean)
+        : [];
+
+      const marksDistribution = Array.isArray(f.marksDistribution?.arrayValue?.values)
+        ? f.marksDistribution.arrayValue.values
+            .map((v) => {
+              const mf = v?.mapValue?.fields || {};
+              return {
+                subject: String(mf.subject?.stringValue || '').trim(),
+                marks: String(mf.marks?.stringValue ?? mf.marks?.integerValue ?? mf.marks?.doubleValue ?? '').trim(),
+                syllabusTopics: String(mf.syllabusTopics?.stringValue || '').trim(),
+              };
+            })
+            .filter((m) => m.subject)
+        : [];
+
+      const dateRaw = f.updatedAt?.stringValue || f.createdAt?.stringValue || '';
+      const lastmod = /^\d{4}-\d{2}-\d{2}/.test(dateRaw) ? dateRaw.slice(0, 10) : today;
+
+      courses.push({
+        id: docId,
+        slug,
+        title,
+        description: stripRichContent(f.description?.stringValue || ''),
+        fee,
+        totalExamsCount,
+        bannerUrl,
+        targetPosts,
+        marksDistribution,
+        lastmod,
+      });
+    }
+    return courses;
+  } catch {
+    return [];
+  }
+}
+
 async function fetchPublicSeoData() {
   try {
-    const [examDocs, bankDocs, resultDocs, matDocsLower, matDocsUpper, articleDocsLower, articleDocsUpper] = await Promise.all([
+    const [examDocs, bankDocs, resultDocs, matDocsLower, matDocsUpper, articleDocsLower, articleDocsUpper, jobCourses] = await Promise.all([
       fetchCollectionDocs('Exam', 30),
       fetchCollectionDocs('ministryQuestionBanks', 30),
       fetchCollectionDocs('jobresult', 30),
@@ -91,6 +184,7 @@ async function fetchPublicSeoData() {
       fetchCollectionDocs('StudyMaterials', 30),
       fetchCollectionDocs('articles', 100),
       fetchCollectionDocs('Articles', 100),
+      fetchPublishedJobCourses(),
     ]);
 
     const exams = examDocs
@@ -138,6 +232,7 @@ async function fetchPublicSeoData() {
 
     const seenSlugs = new Set();
     const articles = [];
+    const today = new Date().toISOString().slice(0, 10);
     for (const d of [...articleDocsLower, ...articleDocsUpper]) {
       const f = d.fields || {};
       const status = f.status?.stringValue || 'published';
@@ -150,7 +245,7 @@ async function fetchPublicSeoData() {
       seenSlugs.add(slug);
       const rawDesc = f.shortDescription?.stringValue || stripRichContent(f.content?.stringValue || '');
       const dateRaw = f.updatedAt?.stringValue || f.publishedAt?.stringValue || f.createdAt?.stringValue || '';
-      const lastmod = /^\d{4}-\d{2}-\d{2}/.test(dateRaw) ? dateRaw.slice(0, 10) : '2026-11-16';
+      const lastmod = /^\d{4}-\d{2}-\d{2}/.test(dateRaw) ? dateRaw.slice(0, 10) : today;
       articles.push({
         slug,
         title,
@@ -161,13 +256,13 @@ async function fetchPublicSeoData() {
     }
 
     console.log(
-      `📦 Firestore SEO snapshot loaded: ${exams.length} exams, ${questionBanks.length} banks, ${jobResults.length} results, ${studyMaterials.length} materials, ${articles.length} published articles`
+      `📦 Firestore SEO snapshot loaded: ${exams.length} exams, ${questionBanks.length} banks, ${jobResults.length} results, ${studyMaterials.length} materials, ${articles.length} published articles, ${jobCourses.length} published job courses`
     );
 
-    return { exams, questionBanks, jobResults, studyMaterials, articles };
+    return { exams, questionBanks, jobResults, studyMaterials, articles, jobCourses };
   } catch (err) {
     console.warn('⚠️  Firestore pre-render fetch skipped (offline fallback active):', err?.message || err);
-    return { exams: [], questionBanks: [], jobResults: [], studyMaterials: [], articles: [] };
+    return { exams: [], questionBanks: [], jobResults: [], studyMaterials: [], articles: [], jobCourses: [] };
   }
 }
 
@@ -247,6 +342,29 @@ function buildPageDefinitions(liveData) {
           <li><strong>চাকরির পরীক্ষায় নেগেটিভ মার্কিং কমানোর কার্যকর উপায়</strong></li>
         </ul>`;
 
+  const courseItemsHtml =
+    liveData.jobCourses && liveData.jobCourses.length > 0
+      ? `<ul style="list-style: none; padding: 0;">${liveData.jobCourses
+          .slice(0, 50)
+          .map((c) => {
+            const marksSummary = (c.marksDistribution || [])
+              .map((m) => `${m.subject}: ${m.marks}`)
+              .join(' | ');
+            return `<li style="margin-bottom: 16px; padding-bottom: 14px; border-bottom: 1px solid #f1f5f9;">
+              <a href="${BASE_URL}/job-exam-batch/${encodeURIComponent(c.slug)}" style="font-size: 17px; font-weight: 700; color: #047857; text-decoration: underline;">${escapeHtml(c.title)}</a>
+              <div style="font-size: 13px; color: #475569; margin-top: 4px;">কোর্স ফি: ৳${escapeHtml(c.fee)} · মোট ${escapeHtml(c.totalExamsCount)}টি অনলাইন MCQ পরীক্ষা${c.targetPosts?.length ? ` · লক্ষ্য পদ: ${escapeHtml(c.targetPosts.join(', '))}` : ''}</div>
+              ${marksSummary ? `<div style="font-size: 12px; color: #64748b; margin-top: 3px;">মান বন্টন: ${escapeHtml(marksSummary)}</div>` : ''}
+              ${c.description ? `<p style="margin: 6px 0 0 0; font-size: 14px; color: #334155;">${escapeHtml(c.description.slice(0, 220))}</p>` : ''}
+            </li>`;
+          })
+          .join('')}</ul>`
+      : `<ul>
+          <li><strong>বিসিএস প্রিলিমিনারি স্পেশাল পেইড এক্সাম ব্যাচ</strong> — ২০০ নম্বরের পূর্ণাঙ্গ সিলেবাস ও মান বন্টন অনুযায়ী মডেল টেস্ট</li>
+          <li><strong>সমন্বিত সরকারি ব্যাংক সিনিয়র অফিসার ও অফিসার এক্সাম ব্যাচ</strong> — গণিত ও ইংরেজির বিস্তারিত ব্যাখ্যাসহ সমাধান</li>
+          <li><strong>প্রাথমিক সহকারী শিক্ষক নিয়োগ চূড়ান্ত মডেল টেস্ট ব্যাচ</strong> — ৮০ নম্বরের বিষয়ভিত্তিক প্রস্তুতি</li>
+          <li><strong>বিভিন্ন মন্ত্রণালয় ও অধিদপ্তরের ১১–২০তম গ্রেড জব এক্সাম ব্যাচ</strong> — মান বন্টন ও সিলেবাসসহ পূর্ণাঙ্গ অনুশীলন</li>
+        </ul>`;
+
   return [
     {
       slug: 'live-exam',
@@ -269,6 +387,30 @@ function buildPageDefinitions(liveData) {
             <li>প্রতিটি প্রশ্নের সঠিক উত্তর ও বিস্তারিত রেফারেন্সসহ রিভিউ।</li>
             <li>ভুল উত্তরগুলো আলাদা করে প্র্যাকটিস করার সুবিধা।</li>
             <li>দৈনিক, সাপ্তাহিক ও মাসিক স্পেশাল মডেল টেস্ট।</li>
+          </ul>
+        </section>`,
+    },
+    {
+      slug: 'job-exam-batch',
+      path: '/job-exam-batch',
+      title: 'Job Exam Batch — সরকারি চাকরির পেইড এক্সাম কোর্স | Medha Exam',
+      description: 'বিসিএস, সরকারি ব্যাংক, প্রাথমিক শিক্ষক ও মন্ত্রণালয় নিয়োগ পরীক্ষার সিলেবাস ও মান বন্টন অনুযায়ী সাজানো পেইড মডেল টেস্ট ব্যাচ ও কোর্সসমূহ দেখুন Medha Exam-এ।',
+      keywords: 'Job Exam Batch, সরকারি চাকরি পেইড কোর্স, বিসিএস মডেল টেস্ট ব্যাচ, জব এক্সাম ব্যাচ, মান বন্টন ও সিলেবাস, Medha Exam',
+      heading: 'Job Exam Batch — সরকারি চাকরির পেইড মডেল টেস্ট ও প্রস্তুতি ব্যাচ',
+      schemaType: 'CollectionPage',
+      jobCourses: liveData.jobCourses || [],
+      sectionsHtml: `
+        <section>
+          <h2>চলমান Job Exam Batch কোর্সসমূহ</h2>
+          <p>মেধা এক্সাম Job Exam Batch-এ বিসিএস, সরকারি ব্যাংক, প্রাথমিক সহকারী শিক্ষক এবং বিভিন্ন মন্ত্রণালয়ের নিয়োগ পরীক্ষার সিলেবাস ও মান বন্টন অনুযায়ী সাজানো পেইড মডেল টেস্ট কোর্সগুলোতে অংশগ্রহণ করে আপনার চূড়ান্ত প্রস্তুতি যাচাই করুন।</p>
+          ${courseItemsHtml}
+        </section>
+        <section>
+          <h2>পেইড এক্সাম ব্যাচের মূল বৈশিষ্ট্য</h2>
+          <ul>
+            <li>প্রতিটি কোর্সে পূর্ণাঙ্গ বিষয়ভিত্তিক মান বন্টন ও সিলেবাস দেখার সুবিধা।</li>
+            <li>গণিতসহ সকল বিষয়ের ব্যাখ্যায় স্পষ্ট সূত্র, ভগ্নাংশ ও শর্টকাট সমাধান।</li>
+            <li>নির্ধারিত সময় ও নেগেটিভ মার্কিংসহ তাৎক্ষণিক স্কোরকার্ড এবং ব্যাচ মেধা তালিকা।</li>
           </ul>
         </section>`,
     },
@@ -341,6 +483,7 @@ function buildPageDefinitions(liveData) {
       keywords: 'আর্টিকেল, বিসিএস প্রস্তুতি টিপস, সরকারি চাকরি গাইডলাইন, বিসিএস বুক লিস্ট, পড়ার নিয়মাবলী',
       heading: 'চাকরি প্রস্তুতি ও ক্যারিয়ার গাইডলাইন আর্টিকেল',
       schemaType: 'CollectionPage',
+      articles: liveData.articles || [],
       sectionsHtml: `
         <section>
           <h2>সর্বশেষ প্রকাশিত আর্টিকেল ও প্রস্তুতি টিপস</h2>
@@ -520,6 +663,103 @@ function buildJsonLd(page) {
     };
   }
 
+  const baseBreadcrumb = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    'itemListElement': [
+      {
+        '@type': 'ListItem',
+        'position': 1,
+        'name': 'হোম',
+        'item': `${BASE_URL}/`,
+      },
+      {
+        '@type': 'ListItem',
+        'position': 2,
+        'name': page.heading || page.title,
+        'item': canonicalUrl,
+      },
+    ],
+  };
+
+  if (page.slug === 'job-exam-batch' && Array.isArray(page.jobCourses) && page.jobCourses.length > 0) {
+    return {
+      '@context': 'https://schema.org',
+      '@type': 'CollectionPage',
+      'name': page.title,
+      'description': page.description,
+      'url': canonicalUrl,
+      'inLanguage': 'bn',
+      'isPartOf': {
+        '@type': 'WebSite',
+        'name': 'Medha Exam',
+        'url': `${BASE_URL}/`,
+      },
+      'mainEntity': {
+        '@type': 'ItemList',
+        'numberOfItems': page.jobCourses.length,
+        'itemListElement': page.jobCourses.slice(0, 50).map((c, idx) => {
+          const courseUrl = `${BASE_URL}/job-exam-batch/${encodeURIComponent(c.slug)}`;
+          return {
+            '@type': 'ListItem',
+            'position': idx + 1,
+            'item': {
+              '@type': 'Course',
+              'name': c.title,
+              'url': courseUrl,
+              'description': c.description || c.title,
+              ...(c.bannerUrl ? { image: c.bannerUrl } : {}),
+              'provider': {
+                '@type': 'EducationalOrganization',
+                'name': 'Medha Exam',
+                'url': `${BASE_URL}/`,
+              },
+              'offers': {
+                '@type': 'Offer',
+                'price': String(c.fee || 0),
+                'priceCurrency': 'BDT',
+                'availability': 'https://schema.org/InStock',
+                'url': courseUrl,
+              },
+            },
+          };
+        }),
+      },
+      'breadcrumb': baseBreadcrumb,
+    };
+  }
+
+  if (page.slug === 'articles' && Array.isArray(page.articles) && page.articles.length > 0) {
+    return {
+      '@context': 'https://schema.org',
+      '@type': 'CollectionPage',
+      'name': page.title,
+      'description': page.description,
+      'url': canonicalUrl,
+      'inLanguage': 'bn',
+      'isPartOf': {
+        '@type': 'WebSite',
+        'name': 'Medha Exam',
+        'url': `${BASE_URL}/`,
+      },
+      'mainEntity': {
+        '@type': 'ItemList',
+        'numberOfItems': page.articles.length,
+        'itemListElement': page.articles.slice(0, 40).map((a, idx) => ({
+          '@type': 'ListItem',
+          'position': idx + 1,
+          'item': {
+            '@type': 'BlogPosting',
+            'headline': a.title,
+            'url': `${BASE_URL}/article/${encodeURIComponent(a.slug)}`,
+            'inLanguage': 'bn',
+          },
+        })),
+      },
+      'breadcrumb': baseBreadcrumb,
+    };
+  }
+
   return {
     '@context': 'https://schema.org',
     '@type': page.schemaType || 'WebPage',
@@ -532,24 +772,7 @@ function buildJsonLd(page) {
       'name': 'Medha Exam',
       'url': `${BASE_URL}/`,
     },
-    'breadcrumb': {
-      '@context': 'https://schema.org',
-      '@type': 'BreadcrumbList',
-      'itemListElement': [
-        {
-          '@type': 'ListItem',
-          'position': 1,
-          'name': 'হোম',
-          'item': `${BASE_URL}/`,
-        },
-        {
-          '@type': 'ListItem',
-          'position': 2,
-          'name': page.heading || page.title,
-          'item': canonicalUrl,
-        },
-      ],
-    },
+    'breadcrumb': baseBreadcrumb,
   };
 }
 
@@ -622,6 +845,7 @@ function generateHtmlForPage(page) {
             <ul style="display: flex; flex-wrap: wrap; gap: 12px; list-style: none; padding: 0; margin: 0; font-size: 13px;">
               <li><a href="https://medhaexam.site/" style="color: #059669; text-decoration: underline;">হোম পেজ</a></li>
               <li><a href="https://medhaexam.site/live-exam" style="color: #059669; text-decoration: underline;">লাইভ এক্সাম</a></li>
+              <li><a href="https://medhaexam.site/job-exam-batch" style="color: #059669; text-decoration: underline;">Job Exam Batch</a></li>
               <li><a href="https://medhaexam.site/job-questionbank" style="color: #059669; text-decoration: underline;">প্রশ্নব্যাংক</a></li>
               <li><a href="https://medhaexam.site/all-job-result" style="color: #059669; text-decoration: underline;">চাকরি পরীক্ষার ফলাফল</a></li>
               <li><a href="https://medhaexam.site/study-materials" style="color: #059669; text-decoration: underline;">স্টাডি ম্যাটেরিয়ালস</a></li>
@@ -645,41 +869,127 @@ function generateHtmlForPage(page) {
   return html;
 }
 
-function generateSitemapXml(pages, articles) {
+function generateSitemapXml(pages, articles, jobCourses = []) {
   const today = new Date().toISOString().slice(0, 10);
   const staticUrls = [
     { loc: `${BASE_URL}/`, lastmod: today, changefreq: 'daily', priority: '1.0' },
     ...pages.map((p) => ({
       loc: `${BASE_URL}${p.path}`,
       lastmod: today,
-      changefreq: p.path === '/terms-and-conditions' || p.path === '/privacy-policy' || p.path === '/about-us' || p.path === '/contact-us' || p.path === '/faq' || p.path === '/age-calculator' ? 'monthly' : 'daily',
-      priority: p.path === '/live-exam' || p.path === '/job-questionbank' || p.path === '/all-job-result' || p.path === '/articles' ? '0.9' : p.path === '/study-materials' || p.path === '/age-calculator' ? '0.8' : '0.6',
+      changefreq:
+        p.path === '/terms-and-conditions' ||
+        p.path === '/privacy-policy' ||
+        p.path === '/about-us' ||
+        p.path === '/contact-us' ||
+        p.path === '/faq' ||
+        p.path === '/age-calculator'
+          ? 'monthly'
+          : 'daily',
+      priority:
+        p.path === '/live-exam' ||
+        p.path === '/job-exam-batch' ||
+        p.path === '/job-questionbank' ||
+        p.path === '/all-job-result' ||
+        p.path === '/articles'
+          ? '0.9'
+          : p.path === '/study-materials' || p.path === '/age-calculator'
+          ? '0.8'
+          : p.path === '/faq'
+          ? '0.7'
+          : '0.6',
     })),
   ];
 
-  const articleUrls = articles.map((a) => ({
+  const courseUrls = (jobCourses || []).map((c) => ({
+    loc: `${BASE_URL}/job-exam-batch/${encodeURIComponent(c.slug)}`,
+    lastmod: c.lastmod || today,
+    changefreq: 'daily',
+    priority: '0.85',
+    imageUrl: c.bannerUrl && /^https:\/\//i.test(c.bannerUrl) ? c.bannerUrl : '',
+    imageTitle: c.title,
+  }));
+
+  const articleUrls = (articles || []).map((a) => ({
     loc: `${BASE_URL}/article/${encodeURIComponent(a.slug)}`,
     lastmod: a.lastmod || today,
     changefreq: 'weekly',
     priority: '0.8',
   }));
 
-  const allUrls = [...staticUrls, ...articleUrls];
+  const allUrls = [...staticUrls, ...courseUrls, ...articleUrls];
   const entries = allUrls
-    .map(
-      (u) => `  <url>
+    .map((u) => {
+      const imageXml = u.imageUrl
+        ? `\n    <image:image>\n      <image:loc>${escapeXml(u.imageUrl)}</image:loc>${
+            u.imageTitle ? `\n      <image:title>${escapeXml(u.imageTitle)}</image:title>` : ''
+          }\n    </image:image>`
+        : '';
+      return `  <url>
     <loc>${escapeXml(u.loc)}</loc>
     <lastmod>${escapeXml(u.lastmod)}</lastmod>
     <changefreq>${escapeXml(u.changefreq)}</changefreq>
-    <priority>${escapeXml(u.priority)}</priority>
-  </url>`
-    )
+    <priority>${escapeXml(u.priority)}</priority>${imageXml}
+  </url>`;
+    })
     .join('\n');
 
   return `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
 ${entries}
 </urlset>
+`;
+}
+
+function generateLlmsFullTxt(liveData) {
+  const publicLlmsPath = path.resolve(process.cwd(), 'public', 'llms.txt');
+  const baseLlms = fs.existsSync(publicLlmsPath)
+    ? fs.readFileSync(publicLlmsPath, 'utf-8').trim()
+    : '# Medha Exam (মেধা এক্সাম)\n> https://medhaexam.site/';
+
+  const coursesSection =
+    liveData.jobCourses && liveData.jobCourses.length > 0
+      ? liveData.jobCourses
+          .map((c) => {
+            const url = `${BASE_URL}/job-exam-batch/${encodeURIComponent(c.slug)}`;
+            const marks = (c.marksDistribution || [])
+              .map((m) => `${m.subject} (${m.marks})${m.syllabusTopics ? `: ${m.syllabusTopics}` : ''}`)
+              .join('; ');
+            return [
+              `### ${c.title}`,
+              `- **URL**: ${url}`,
+              `- **Course Fee**: ৳${c.fee} BDT`,
+              `- **Total MCQ Exams**: ${c.totalExamsCount}`,
+              ...(c.targetPosts?.length ? [`- **Target Posts**: ${c.targetPosts.join(', ')}`] : []),
+              ...(marks ? [`- **Marks Distribution & Syllabus**: ${marks}`] : []),
+              ...(c.description ? [`- **Summary**: ${c.description.slice(0, 300)}`] : []),
+            ].join('\n');
+          })
+          .join('\n\n')
+      : `- Browse active paid model test batches at ${BASE_URL}/job-exam-batch`;
+
+  const articlesSection =
+    liveData.articles && liveData.articles.length > 0
+      ? liveData.articles
+          .slice(0, 50)
+          .map(
+            (a) =>
+              `- [${a.title}](${BASE_URL}/article/${encodeURIComponent(a.slug)}) — ${a.category}${
+                a.description ? `: ${a.description}` : ''
+              }`
+          )
+          .join('\n')
+      : `- Read verified BCS & job preparation guides at ${BASE_URL}/articles`;
+
+  return `${baseLlms}
+
+---
+
+## Live Published Job Exam Batch Courses
+${coursesSection}
+
+## Published Preparation Articles & Guidelines
+${articlesSection}
 `;
 }
 
@@ -706,11 +1016,17 @@ async function run() {
     console.log(`✅ Generated SEO page: _seo/${page.slug}.html -> canonical ${BASE_URL}${page.path}`);
   }
 
-  const sitemapXml = generateSitemapXml(pages, liveData.articles);
+  const sitemapXml = generateSitemapXml(pages, liveData.articles, liveData.jobCourses);
   fs.writeFileSync(path.join(distDir, 'sitemap.xml'), sitemapXml, 'utf-8');
-  console.log(`✅ Generated dist/sitemap.xml (${1 + pages.length} static routes + ${liveData.articles.length} articles)`);
+  console.log(
+    `✅ Generated dist/sitemap.xml (${1 + pages.length} static routes + ${liveData.jobCourses.length} job courses + ${liveData.articles.length} articles)`
+  );
 
-  console.log('🎉 All SEO static pages & sitemap generated cleanly with zero directory redirect loops!');
+  const llmsFullTxt = generateLlmsFullTxt(liveData);
+  fs.writeFileSync(path.join(distDir, 'llms-full.txt'), llmsFullTxt, 'utf-8');
+  console.log('✅ Generated dist/llms-full.txt for AI search engines');
+
+  console.log('🎉 All SEO static pages, sitemap & AI search index generated cleanly with zero directory redirect loops!');
 }
 
 run().catch((err) => {

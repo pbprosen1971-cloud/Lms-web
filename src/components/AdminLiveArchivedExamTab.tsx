@@ -147,11 +147,11 @@ export const AdminLiveArchivedExamTab: React.FC<AdminLiveArchivedExamTabProps> =
       '11th - 20th Grade Job',
       'NTRCA - নিবন্ধন',
       'Primary',
-      'বাংলা',
+      'বাংলা সাহিত্য',
       'ইংরেজি',
       'গণিত',
       'বাংলাদেশ বিষয়াবলি -GK',
-      'আন্তর্জাতিক সাধারন জ্ঞান',
+      'আন্তর্জাতিক বিষয়াবলি-GK',
       'ICT',
       'বিজ্ঞান',
       'বাংলা ব্যাকরণ',
@@ -160,7 +160,15 @@ export const AdminLiveArchivedExamTab: React.FC<AdminLiveArchivedExamTabProps> =
     ];
     const subs = new Set<string>(baseKnown);
     exams.forEach(e => {
-      if (e.subject) subs.add(e.subject);
+      if (e.subject) {
+        const normalized =
+          (e.subject === 'বাংলা' || e.subject === 'বাংলা ভাষা ও সাহিত্য')
+            ? 'বাংলা সাহিত্য'
+            : (e.subject === 'আন্তর্জাতিক সাধারন জ্ঞান' || e.subject === 'আন্তর্জাতিক সাধারণ জ্ঞান')
+              ? 'আন্তর্জাতিক বিষয়াবলি-GK'
+              : e.subject;
+        subs.add(normalized);
+      }
     });
     return Array.from(subs);
   }, [exams]);
@@ -176,7 +184,13 @@ export const AdminLiveArchivedExamTab: React.FC<AdminLiveArchivedExamTabProps> =
         exam.id.toLowerCase().includes(q) ||
         (exam.subject && exam.subject.toLowerCase().includes(q));
 
-      const matchesSubject = selectedSubject === 'all' || exam.subject === selectedSubject;
+      const normalizedExamSub =
+        (exam.subject === 'বাংলা' || exam.subject === 'বাংলা ভাষা ও সাহিত্য')
+          ? 'বাংলা সাহিত্য'
+          : (exam.subject === 'আন্তর্জাতিক সাধারন জ্ঞান' || exam.subject === 'আন্তর্জাতিক সাধারণ জ্ঞান')
+            ? 'আন্তর্জাতিক বিষয়াবলি-GK'
+            : exam.subject;
+      const matchesSubject = selectedSubject === 'all' || normalizedExamSub === selectedSubject;
       const matchesType =
         selectedType === 'all' ||
         (selectedType === 'premium' ? !!exam.isPremium : !exam.isPremium);

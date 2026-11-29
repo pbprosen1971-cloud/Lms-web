@@ -19,7 +19,7 @@ export interface Exam {
   examId?: string;
   title: string;
   description?: string;
-  subject: 'বাংলা' | 'ইংরেজি' | 'গণিত' | 'বাংলাদেশ বিষয়াবলি -GK' | 'আন্তর্জাতিক সাধারন জ্ঞান' | 'ICT' | 'বিজ্ঞান' | 'বাংলা ব্যাকরণ' | 'নৈতিকতা মূল্যবোধ ও সুশাসন' | 'ভূগোল' | 'BCS' | 'Bank' | '11th - 20th Grade Job' | 'NTRCA - নিবন্ধন' | 'Primary' | string;
+  subject: 'বাংলা সাহিত্য' | 'ইংরেজি' | 'গণিত' | 'বাংলাদেশ বিষয়াবলি -GK' | 'আন্তর্জাতিক বিষয়াবলি-GK' | 'ICT' | 'বিজ্ঞান' | 'বাংলা ব্যাকরণ' | 'নৈতিকতা মূল্যবোধ ও সুশাসন' | 'ভূগোল' | 'BCS' | 'Bank' | '11th - 20th Grade Job' | 'NTRCA - নিবন্ধন' | 'Primary' | string;
   durationMinutes: number;
   totalQuestions: number;
   totalMarks: number;
@@ -511,6 +511,169 @@ export interface Article {
   viewsCount?: number;
 }
 
+// ==========================================
+// JOB EXAM BATCH MANAGEMENT SYSTEM TYPES
+// ==========================================
 
+export interface JobExamMarksDistributionItem {
+  subject: string;
+  marks: string | number;
+  syllabusTopics?: string;
+}
 
+export interface JobExamCourse {
+  id: string;
+  title: string;
+  slug?: string;
+  fee: number;
+  bannerUrl: string;
+  description: string;
+  totalExamsCount: number;
+  targetPosts: string[];
+  marksDistribution: JobExamMarksDistributionItem[];
+  couponCode?: string;
+  couponDiscountPercent?: number;
+  status: 'draft' | 'published';
+  createdAt: string;
+  updatedAt: string;
+  createdBy?: string;
+}
 
+export interface JobExamTest {
+  id: string;
+  courseId: string;
+  title: string;
+  durationMinutes: number;
+  marksPerQuestion: number;
+  negativeMark: number;
+  totalQuestions: number;
+  totalMarks: number;
+  status: 'draft' | 'published';
+  order?: number;
+  createdAt: string;
+  updatedAt: string;
+  createdBy?: string;
+}
+
+export interface JobExamQuestion {
+  id: string;
+  courseId: string;
+  examId: string;
+  questionText: string;
+  subject: string;
+  options: [string, string, string, string];
+  questionNumber: number;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface JobExamQuestionWithKey extends JobExamQuestion {
+  correctAnswer: number; // 0 to 3 index (admin edit / post-submission review only)
+  explanation?: string;
+}
+
+export interface JobExamAnswerKeyEntry {
+  correctAnswer: number;
+  explanation?: string;
+}
+
+export interface JobExamAnswerKeyDoc {
+  examId: string;
+  courseId: string;
+  answers: Record<string, JobExamAnswerKeyEntry>;
+  updatedAt: string;
+}
+
+export interface JobExamPurchase {
+  id: string;
+  userId: string;
+  userName: string;
+  userEmail: string;
+  courseId: string;
+  courseTitle: string;
+  amount: number;
+  originalAmount?: number;
+  couponCode?: string;
+  discountPercent?: number;
+  paymentMethod: PaymentMethodType;
+  transactionId: string;
+  senderNumber: string;
+  note?: string;
+  status: 'pending' | 'approved' | 'rejected';
+  adminNote?: string;
+  createdAt: string;
+  updatedAt: string;
+  approvedAt?: string;
+  approvedBy?: string;
+  rejectedAt?: string;
+  rejectedBy?: string;
+}
+
+export interface JobExamEnrollment {
+  id: string; // `${userId}_${courseId}`
+  userId: string;
+  userName: string;
+  userEmail: string;
+  courseId: string;
+  courseTitle: string;
+  purchaseId: string;
+  amount: number;
+  status: 'active' | 'revoked';
+  grantedAt: string;
+  grantedBy: string;
+}
+
+export interface JobExamAttempt {
+  id: string;
+  userId: string;
+  studentName: string;
+  studentEmail: string;
+  courseId: string;
+  examId: string;
+  examTitle: string;
+  attemptDate: string;
+  totalQuestions: number;
+  correctAnswers: number;
+  wrongAnswers: number;
+  unansweredQuestions: number;
+  marksPerQuestion: number;
+  negativeMarkPerWrong: number;
+  positiveMarks: number;
+  negativeMarks: number;
+  finalScore: number;
+  totalPossibleMarks: number;
+  timeSpentSeconds: number;
+  userAnswers: Record<string, number>;
+  status: 'grading' | 'completed';
+  isFirstAttempt: boolean;
+}
+
+export type WelcomePopupImageSize = 'square' | 'landscape' | 'portrait';
+
+export interface PlatformSettings {
+  maintenanceMode: boolean;
+  maintenanceTitle: string;
+  maintenanceMessage: string;
+  siteName: string;
+  siteTagline: string;
+  defaultTheme: 'light' | 'dark';
+  seoTitle: string;
+  seoDescription: string;
+  whatsappUrl: string;
+  telegramUrl: string;
+  facebookUrl: string;
+  youtubeUrl: string;
+  supportEmail: string;
+  helplinePhone: string;
+  officeAddress: string;
+  welcomePopupEnabled?: boolean;
+  welcomePopupBadge?: string;
+  welcomePopupTitle?: string;
+  welcomePopupMessage?: string;
+  welcomePopupImageUrl?: string;
+  welcomePopupImageSize?: WelcomePopupImageSize;
+  welcomePopupCtaText?: string;
+  welcomePopupCtaLink?: string;
+  updatedAt?: string;
+  updatedBy?: string;
+}

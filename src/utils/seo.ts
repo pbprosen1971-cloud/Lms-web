@@ -10,6 +10,7 @@ export interface PageSEOConfig {
   canonicalPath: string;
   ogType?: 'website' | 'article';
   ogImage?: string;
+  siteName?: string;
   robots?: string;
   structuredData?: Record<string, any>;
 }
@@ -323,6 +324,36 @@ export const SEO_PAGE_CONFIGS: Record<string, PageSEOConfig> = {
       'description': 'বিসিএস, ব্যাংক ও সরকারি চাকরি পরীক্ষার সফল প্রস্তুতি, বিষয়ভিত্তিক শর্টকাট, পড়ার রুটিন ও ক্যারিয়ার গাইডলাইন বিষয়ক দরকারি আর্টিকেল পড়ুন।',
     },
   },
+  'job-exam-batch': {
+    title: 'Job Exam Batch — সরকারি চাকরির পেইড এক্সাম কোর্স | Medha Exam',
+    description: 'বিসিএস, সরকারি ব্যাংক, প্রাথমিক শিক্ষক ও মন্ত্রণালয় নিয়োগ পরীক্ষার সিলেবাস ও মান বন্টন অনুযায়ী সাজানো পেইড মডেল টেস্ট ব্যাচ ও কোর্সসমূহ দেখুন Medha Exam-এ।',
+    keywords: 'Job Exam Batch, সরকারি চাকরি পেইড কোর্স, বিসিএস মডেল টেস্ট ব্যাচ, জব এক্সাম ব্যাচ, মান বন্টন ও সিলেবাস, অনলাইন পেইড পরীক্ষা, Medha Exam courses',
+    canonicalPath: '/job-exam-batch',
+    ogType: 'website',
+    ogImage: DEFAULT_OG_IMAGE,
+    structuredData: {
+      '@context': 'https://schema.org',
+      '@type': 'CollectionPage',
+      'name': 'Job Exam Batch — সরকারি চাকরির পেইড এক্সাম কোর্স | Medha Exam',
+      'url': `${BASE_SITE_URL}/job-exam-batch`,
+      'description': 'বিসিএস, সরকারি ব্যাংক, প্রাথমিক শিক্ষক ও মন্ত্রণালয় নিয়োগ পরীক্ষার সিলেবাস ও মান বন্টন অনুযায়ী সাজানো পেইড মডেল টেস্ট ব্যাচ ও কোর্সসমূহ দেখুন Medha Exam-এ।',
+      'inLanguage': 'bn',
+      'isPartOf': {
+        '@type': 'WebSite',
+        'name': 'Medha Exam',
+        'url': `${BASE_SITE_URL}/`,
+      },
+      'about': {
+        '@type': 'EducationalOccupationalProgram',
+        'name': 'Bangladesh Government Job Competitive Exam Preparation Batches',
+        'provider': {
+          '@type': 'EducationalOrganization',
+          'name': 'Medha Exam',
+          'url': `${BASE_SITE_URL}/`,
+        },
+      },
+    },
+  },
 };
 
 /**
@@ -356,6 +387,16 @@ export function normalizeViewKey(input: string): string {
     clean === 'jobquestionbank'
   ) {
     return 'job-questionbank';
+  }
+
+  if (
+    clean === '/job-exam-batch' ||
+    clean === 'job-exam-batch' ||
+    clean === '/job-exam-batches' ||
+    clean === 'job-exam-batches' ||
+    clean.startsWith('/job-exam-batch/')
+  ) {
+    return 'job-exam-batch';
   }
 
   if (clean === '/registration' || clean === 'registration' || clean === '/register' || clean === 'register') {
@@ -540,7 +581,7 @@ export function applySEO(viewOrPath: string, overrides?: Partial<PageSEOConfig>)
     'og:image:alt',
     isDefaultOg ? `${config.title} — Medha Exam Official Logo & Social Banner` : config.title
   );
-  setMeta('property', 'og:site_name', 'Medha Exam');
+  setMeta('property', 'og:site_name', config.siteName || 'Medha Exam');
   setMeta('property', 'og:locale', 'bn_BD');
 
   // 4. Twitter / X Card Tags

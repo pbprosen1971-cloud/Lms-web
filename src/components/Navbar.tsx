@@ -23,7 +23,8 @@ import {
   Calculator,
   Gift,
   Award,
-  Newspaper
+  Newspaper,
+  Briefcase
 } from 'lucide-react';
 import { UserProfile } from '../types';
 import MedhaLogo from './MedhaLogo';
@@ -49,6 +50,8 @@ interface NavbarProps {
   onLogout: () => void;
   darkMode: boolean;
   toggleDarkMode: () => void;
+  siteName?: string;
+  siteTagline?: string;
 }
 
 export default function Navbar({
@@ -58,6 +61,8 @@ export default function Navbar({
   onLogout,
   darkMode,
   toggleDarkMode,
+  siteName = 'মেধা এক্সাম',
+  siteTagline = 'Job Exam Portal',
 }: NavbarProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [isNotifModalOpen, setIsNotifModalOpen] = useState(false);
@@ -111,6 +116,7 @@ export default function Navbar({
   const navItems: NavItem[] = [
     { label: 'হোম', view: 'home', path: '/', href: '/', icon: Home },
     { label: 'লাইভ পরিক্ষা', view: 'live-exam', path: '/live-exam', href: '/live-exam', icon: Radio },
+    { label: 'Job এক্সাম ব্যাচ', view: 'job-exam-batch', path: '/job-exam-batch', href: '/job-exam-batch', icon: Briefcase },
     { label: 'প্রশ্নব্যাংক', view: 'job-questionbank', path: '/job-questionbank', href: '/job-questionbank', icon: BookOpen },
     { label: 'চাকরি পরীক্ষার ফলাফল', view: 'job-result', path: '/all-job-result', href: '/all-job-result', icon: Award },
     { label: 'স্টাডি ম্যাটেরিয়াল', view: 'study-materials', path: '/study-materials', href: '/study-materials', icon: GraduationCap },
@@ -163,10 +169,10 @@ export default function Navbar({
             </div>
             <div className="flex flex-col">
               <span className="font-bold text-lg text-slate-800 dark:text-white leading-tight tracking-tight group-hover:text-primary transition-colors duration-200">
-                মেধা এক্সাম
+                {siteName || 'মেধা এক্সাম'}
               </span>
               <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">
-                Job Exam Portal
+                {siteTagline || 'Job Exam Portal'}
               </span>
             </div>
           </div>

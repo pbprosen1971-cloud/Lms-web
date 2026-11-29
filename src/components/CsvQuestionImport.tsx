@@ -42,7 +42,7 @@ export const CsvQuestionImport: React.FC<CsvQuestionImportProps> = ({
   const [parseResult, setParseResult] = useState<CsvParseResult | null>(null);
   const [editingRowId, setEditingRowId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState<Partial<CsvQuestionRow>>({});
-  const [bulkSubjectValue, setBulkSubjectValue] = useState<string>(selectedExam.subject || 'বাংলা');
+  const [bulkSubjectValue, setBulkSubjectValue] = useState<string>(selectedExam.subject || 'বাংলা সাহিত্য');
   const [importing, setImporting] = useState<boolean>(false);
   const [importProgress, setImportProgress] = useState<{ current: number; total: number } | null>(null);
   const [importSuccessMsg, setImportSuccessMsg] = useState<string>('');
@@ -187,7 +187,7 @@ export const CsvQuestionImport: React.FC<CsvQuestionImportProps> = ({
       const qNumber = nextQuestionNumber++;
       const questionId = `q-${selectedExam.id}-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
 
-      const resolvedSubject = (row.subject || selectedExam.subject || 'বাংলা').trim();
+      const resolvedSubject = (row.subject || selectedExam.subject || 'বাংলা সাহিত্য').trim();
 
       const questionDoc: ExamQuestionDoc = {
         questionId,

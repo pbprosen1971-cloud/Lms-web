@@ -97,10 +97,76 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // 4. Site Settings (Upcoming exam countdown, notices, deletion registry)
+    function isOptionalBoundedString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidPlatformSettings(data) {
+      return data.keys().hasAll(['maintenanceMode', 'siteName', 'defaultTheme']) &&
+        data.keys().hasOnly([
+          'maintenanceMode',
+          'maintenanceTitle',
+          'maintenanceMessage',
+          'siteName',
+          'siteTagline',
+          'defaultTheme',
+          'seoTitle',
+          'seoDescription',
+          'whatsappUrl',
+          'telegramUrl',
+          'facebookUrl',
+          'youtubeUrl',
+          'supportEmail',
+          'helplinePhone',
+          'officeAddress',
+          'welcomePopupEnabled',
+          'welcomePopupBadge',
+          'welcomePopupTitle',
+          'welcomePopupMessage',
+          'welcomePopupImageUrl',
+          'welcomePopupImageSize',
+          'welcomePopupCtaText',
+          'welcomePopupCtaLink',
+          'updatedAt',
+          'updatedBy'
+        ]) &&
+        data.maintenanceMode is bool &&
+        data.siteName is string &&
+        data.siteName.size() >= 1 &&
+        data.siteName.size() <= 100 &&
+        data.defaultTheme in ['light', 'dark'] &&
+        (!('welcomePopupEnabled' in data) || data.welcomePopupEnabled is bool) &&
+        (!('welcomePopupImageSize' in data) || data.welcomePopupImageSize in ['square', 'landscape', 'portrait']) &&
+        isOptionalBoundedString(data, 'maintenanceTitle', 160) &&
+        isOptionalBoundedString(data, 'maintenanceMessage', 1000) &&
+        isOptionalBoundedString(data, 'siteTagline', 160) &&
+        isOptionalBoundedString(data, 'seoTitle', 160) &&
+        isOptionalBoundedString(data, 'seoDescription', 400) &&
+        isOptionalBoundedString(data, 'whatsappUrl', 300) &&
+        isOptionalBoundedString(data, 'telegramUrl', 300) &&
+        isOptionalBoundedString(data, 'facebookUrl', 300) &&
+        isOptionalBoundedString(data, 'youtubeUrl', 300) &&
+        isOptionalBoundedString(data, 'supportEmail', 160) &&
+        isOptionalBoundedString(data, 'helplinePhone', 40) &&
+        isOptionalBoundedString(data, 'officeAddress', 200) &&
+        isOptionalBoundedString(data, 'welcomePopupBadge', 60) &&
+        isOptionalBoundedString(data, 'welcomePopupTitle', 160) &&
+        isOptionalBoundedString(data, 'welcomePopupMessage', 600) &&
+        isOptionalBoundedString(data, 'welcomePopupImageUrl', 500) &&
+        isOptionalBoundedString(data, 'welcomePopupCtaText', 80) &&
+        isOptionalBoundedString(data, 'welcomePopupCtaLink', 300) &&
+        isOptionalBoundedString(data, 'updatedAt', 64) &&
+        isOptionalBoundedString(data, 'updatedBy', 160);
+    }
+
+    // 4. Site Settings (Upcoming exam countdown, notices, deletion registry, platformConfig)
+    // Publicly readable; ONLY verified Admin can create, edit, or delete
     match /siteSettings/{settingId} {
       allow read: if true;
-      allow write: if isAdmin();
+      allow create, update: if isAdmin() && (
+        settingId != 'platformConfig' || isValidPlatformSettings(request.resource.data)
+      );
+      allow delete: if isAdmin();
     }
 
     // 5. Results & Leaderboards
@@ -222,6 +288,148 @@ service cloud.firestore {
     match /Articles/{articleId} {
       allow read: if true;
       allow write: if isAdmin();
+    }
+
+    // 15. Job Exam Batch Management System (Strict Role & Enrollment Isolation)
+    function isJobCoursePublished(courseId) {
+      return exists(/databases/$(database)/documents/jobExamCourses/$(courseId)) &&
+        get(/databases/$(database)/documents/jobExamCourses/$(courseId)).data.status == 'published';
+    }
+
+    function hasActiveJobEnrollment(courseId) {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/jobExamEnrollments/$(request.auth.uid + '_' + courseId)) &&
+        get(/databases/$(database)/documents/jobExamEnrollments/$(request.auth.uid + '_' + courseId)).data.status == 'active';
+    }
+
+    function startsWithUidPrefix(docId) {
+      return docId.size() > request.auth.uid.size() &&
+        docId[0:request.auth.uid.size() + 1] == request.auth.uid + '_';
+    }
+
+    // Courses: Drafts are strictly hidden from public; only Admin can write
+    match /jobExamCourses/{courseId} {
+      allow get: if isAdmin() || (resource != null && resource.data.status == 'published');
+      allow list: if isAdmin() || resource.data.status == 'published';
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Course-wise Tests: Drafts are hidden from students; only Admin can write
+    match /jobExamTests/{examId} {
+      allow get: if isAdmin() || (resource != null && resource.data.status == 'published' && isJobCoursePublished(resource.data.courseId));
+      allow list: if isAdmin() || (resource.data.status == 'published' && isJobCoursePublished(resource.data.courseId));
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Questions: Strictly restricted to approved course buyers or Admin (contains NO answer keys)
+    match /jobExamQuestions/{questionId} {
+      allow get: if isAdmin() || (resource != null && hasActiveJobEnrollment(resource.data.courseId) && isJobCoursePublished(resource.data.courseId));
+      allow list: if isAdmin() || (hasActiveJobEnrollment(resource.data.courseId) && isJobCoursePublished(resource.data.courseId));
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Answer Keys & Explanations: Strictly blocked until user submits first attempt doc (${uid}_${examId})
+    match /jobExamAnswerKeys/{examId} {
+      allow get: if isAdmin() || (
+        isAuthenticated() &&
+        exists(/databases/$(database)/documents/jobExamAttempts/$(request.auth.uid + '_' + examId))
+      );
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Transaction ID uniqueness lock (zero PII)
+    match /jobExamTrxLocks/{trxId} {
+      allow get: if isAuthenticated();
+      allow list: if isAdmin();
+      allow create: if isAuthenticated() &&
+        !exists(/databases/$(database)/documents/jobExamTrxLocks/$(trxId)) &&
+        request.resource.data.keys().hasOnly(['transactionId', 'createdAt']);
+      allow update, delete: if isAdmin();
+    }
+
+    function isValidJobPurchaseAmount(courseId, reqData) {
+      let courseData = get(/databases/$(database)/documents/jobExamCourses/$(courseId)).data;
+      let hasNoCoupon = !('couponCode' in reqData) || reqData.couponCode == '' || reqData.couponCode == null;
+      let hasValidCoupon = 'couponCode' in reqData &&
+        reqData.couponCode is string &&
+        reqData.couponCode.size() > 0 &&
+        reqData.couponCode.size() <= 40 &&
+        'couponCode' in courseData &&
+        courseData.couponCode is string &&
+        courseData.couponCode.size() > 0 &&
+        reqData.couponCode.upper() == courseData.couponCode.upper() &&
+        'couponDiscountPercent' in courseData &&
+        courseData.couponDiscountPercent is number &&
+        courseData.couponDiscountPercent > 0 &&
+        courseData.couponDiscountPercent <= 100 &&
+        reqData.amount is number &&
+        reqData.amount >= 0 &&
+        reqData.amount >= ((courseData.fee * (100 - courseData.couponDiscountPercent)) / 100.0) - 0.51 &&
+        reqData.amount <= ((courseData.fee * (100 - courseData.couponDiscountPercent)) / 100.0) + 0.51;
+      return (hasNoCoupon && reqData.amount == courseData.fee) || hasValidCoupon;
+    }
+
+    // Course Purchase Requests: Users can only create 'pending' with exact course fee (or valid coupon discounted fee); only Admin can approve/reject
+    match /jobExamPurchases/{purchaseId} {
+      allow get: if isAdmin() || (isAuthenticated() && resource != null && resource.data.userId == request.auth.uid);
+      allow list: if isAdmin() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      allow create: if isAuthenticated() &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.status == 'pending' &&
+        request.resource.data.courseId is string &&
+        request.resource.data.courseId.size() > 0 &&
+        request.resource.data.transactionId is string &&
+        request.resource.data.transactionId.size() >= 3 &&
+        request.resource.data.senderNumber is string &&
+        request.resource.data.senderNumber.size() >= 6 &&
+        isJobCoursePublished(request.resource.data.courseId) &&
+        isValidJobPurchaseAmount(request.resource.data.courseId, request.resource.data);
+      allow update, delete: if isAdmin();
+    }
+
+    // Active Course Enrollments: Strictly Admin-managed; users can read only their own enrollment
+    match /jobExamEnrollments/{enrollmentId} {
+      allow get: if isAdmin() || (
+        isAuthenticated() &&
+        (startsWithUidPrefix(enrollmentId) || (resource != null && resource.data.userId == request.auth.uid))
+      );
+      allow list: if isAdmin() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Course Exam Attempts & Results: Separate from global 'results'
+    match /jobExamAttempts/{attemptId} {
+      allow get: if isAdmin() || (
+        isAuthenticated() &&
+        (startsWithUidPrefix(attemptId) || (resource != null && resource.data.userId == request.auth.uid))
+      );
+      allow list: if isAdmin() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      allow create: if isAuthenticated() &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.courseId is string &&
+        request.resource.data.examId is string &&
+        hasActiveJobEnrollment(request.resource.data.courseId) &&
+        isJobCoursePublished(request.resource.data.courseId) &&
+        request.resource.data.status == 'grading' &&
+        (
+          attemptId == request.auth.uid + '_' + request.resource.data.examId ||
+          exists(/databases/$(database)/documents/jobExamAttempts/$(request.auth.uid + '_' + request.resource.data.examId))
+        );
+      allow update: if isAdmin() || (
+        isAuthenticated() &&
+        resource.data.userId == request.auth.uid &&
+        resource.data.status == 'grading' &&
+        request.resource.data.status == 'completed' &&
+        request.resource.data.userId == resource.data.userId &&
+        request.resource.data.courseId == resource.data.courseId &&
+        request.resource.data.examId == resource.data.examId &&
+        request.resource.data.userAnswers == resource.data.userAnswers &&
+        request.resource.data.totalQuestions == resource.data.totalQuestions &&
+        request.resource.data.correctAnswers + request.resource.data.wrongAnswers + request.resource.data.unansweredQuestions == resource.data.totalQuestions &&
+        request.resource.data.finalScore <= resource.data.totalQuestions * request.resource.data.marksPerQuestion
+      );
+      allow delete: if isAdmin();
     }
 
     // Default Catch-All: Block any unspecified paths
