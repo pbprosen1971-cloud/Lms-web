@@ -481,10 +481,6 @@ export default function AgeCalculatorView({ setView }: AgeCalculatorViewProps) {
         {/* Top Back & Page Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1.5">
-            <div className="inline-flex items-center gap-2 text-xs font-bold text-primary dark:text-emerald-400">
-              <Calculator className="h-4 w-4" />
-              <span>মেধা এক্সাম • চাকরির বয়স ক্যালকুলেটর</span>
-            </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
               চাকরির বয়স ক্যালকুলেটর
             </h1>

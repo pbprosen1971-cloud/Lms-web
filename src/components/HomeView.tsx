@@ -1228,16 +1228,8 @@ export default function HomeView({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
             <div className="lg:col-span-7 space-y-6 text-left">
               
-              <div className="inline-flex items-center gap-2 sm:gap-2.5 px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-full bg-gradient-to-r from-emerald-950/90 via-slate-950/90 to-teal-950/90 text-emerald-300 backdrop-blur-xl text-xs sm:text-sm font-bold border border-emerald-400/50 shadow-[0_0_24px_rgba(16,185,129,0.35)] hover:shadow-[0_0_36px_rgba(16,185,129,0.65)] hover:border-emerald-300/80 transition-all duration-300 cursor-default animate-pulse-glow-primary group">
-                <div className="p-1 sm:p-1.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 shadow-[0_0_10px_rgba(16,185,129,0.4)] group-hover:scale-110 transition-transform duration-300">
-                  <Trophy className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-emerald-300 shrink-0 drop-shadow-[0_0_6px_rgba(52,211,153,0.9)]" />
-                </div>
-                <span className="flex items-center gap-1.5 sm:gap-2 font-bold tracking-normal flex-wrap">
-                  <span className="inline-flex items-center gap-1 font-extrabold text-white bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-600 px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs tracking-wide shadow-md shadow-emerald-950/50 border border-emerald-300/40 drop-shadow-sm">
-                    <Sparkles className="h-3 w-3 text-emerald-100 animate-pulse" />
-                    <span>{getGreetingText()}!</span>
-                  </span>
-                </span>
+              <div className="inline-flex items-center px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-lg bg-yellow-400 text-black text-xs sm:text-sm font-extrabold border border-yellow-300 shadow-md shadow-yellow-500/20 transition-all duration-300 cursor-default">
+                <span className="tracking-wide text-black">{getGreetingText()}!</span>
               </div>
               
               <h1 className="text-3xl sm:text-5xl lg:text-6xl font-extrabold text-white leading-tight tracking-tight drop-shadow-md">

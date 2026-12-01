@@ -215,6 +215,26 @@ export default function AdminJobExamBatchManager({
   const [testQuestions, setTestQuestions] = useState<JobExamQuestionWithKey[]>([]);
   const [isLoadingQuestions, setIsLoadingQuestions] = useState(false);
 
+  const isFirstNavRenderRef = useRef(true);
+  const scrollPageToTop = useCallback(() => {
+    const reset = () => {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+    };
+    reset();
+    requestAnimationFrame(reset);
+  }, []);
+
+  // Scroll page to top whenever navigating between Course List -> Course Tests -> Test Questions or sub-tabs
+  useEffect(() => {
+    if (isFirstNavRenderRef.current) {
+      isFirstNavRenderRef.current = false;
+      return;
+    }
+    scrollPageToTop();
+  }, [selectedCourse?.id, selectedTest?.id, subTab, scrollPageToTop]);
+
   // Keep selectedCourse synced with live courses list
   useEffect(() => {
     if (!selectedCourse) return;
@@ -254,7 +274,10 @@ export default function AdminJobExamBatchManager({
   useEffect(() => {
     setSelectedSavedQuestionIds(new Set());
     setSavedQuestionFilter('all');
+    setSavedSubjectFilter('all');
     setCsvFilterMode('all');
+    setCsvSubjectFilter('all');
+    setInlineEditQuestionId(null);
     if (selectedTest?.id) {
       loadQuestionsForTest(selectedTest.id);
     } else {
@@ -799,15 +822,104 @@ export default function AdminJobExamBatchManager({
   const [savedQuestionFilter, setSavedQuestionFilter] = useState<'all' | 'errors' | 'mismatched'>(
     'all'
   );
+  const [savedSubjectFilter, setSavedSubjectFilter] = useState<string>('all');
   const [savedBulkSubjectTarget, setSavedBulkSubjectTarget] = useState<string>(
     CANONICAL_HOME_SUBJECTS[0]
   );
   const [isBulkUpdatingSaved, setIsBulkUpdatingSaved] = useState(false);
 
+  // Inline Edit State for Saved Questions List
+  const [inlineEditQuestionId, setInlineEditQuestionId] = useState<string | null>(null);
+  const [inlineQText, setInlineQText] = useState('');
+  const [inlineQSubject, setInlineQSubject] = useState<string>(CANONICAL_HOME_SUBJECTS[0]);
+  const [inlineQOptA, setInlineQOptA] = useState('');
+  const [inlineQOptB, setInlineQOptB] = useState('');
+  const [inlineQOptC, setInlineQOptC] = useState('');
+  const [inlineQOptD, setInlineQOptD] = useState('');
+  const [inlineQCorrect, setInlineQCorrect] = useState<number>(0);
+  const [inlineQExplanation, setInlineQExplanation] = useState('');
+  const [isSavingInlineQuestion, setIsSavingInlineQuestion] = useState(false);
+
+  const handleOpenInlineEdit = (q: JobExamQuestionWithKey) => {
+    const norm = normalizeCanonicalSubject(q.subject || '');
+    const resolvedSubj = CANONICAL_HOME_SUBJECTS.includes(q.subject)
+      ? q.subject
+      : norm.matched
+      ? norm.canonical
+      : isMathSubject(q.subject)
+      ? 'গণিত'
+      : CANONICAL_HOME_SUBJECTS[0];
+
+    setInlineEditQuestionId(q.id);
+    setInlineQText(q.questionText);
+    setInlineQSubject(resolvedSubj);
+    setInlineQOptA(q.options?.[0] || '');
+    setInlineQOptB(q.options?.[1] || '');
+    setInlineQOptC(q.options?.[2] || '');
+    setInlineQOptD(q.options?.[3] || '');
+    setInlineQCorrect([0, 1, 2, 3].includes(q.correctAnswer) ? q.correctAnswer : 0);
+    setInlineQExplanation(q.explanation || '');
+  };
+
+  const handleSaveInlineEdit = async (e: React.FormEvent, originalQ: JobExamQuestionWithKey) => {
+    e.preventDefault();
+    if (!selectedCourse || !selectedTest) return;
+    if (
+      !inlineQText.trim() ||
+      !inlineQOptA.trim() ||
+      !inlineQOptB.trim() ||
+      !inlineQOptC.trim() ||
+      !inlineQOptD.trim()
+    ) {
+      showToast('error', 'প্রশ্ন এবং ৪টি অপশন (ক, খ, গ, ঘ) সঠিকভাবে পূরণ করুন।');
+      return;
+    }
+    setIsSavingInlineQuestion(true);
+    try {
+      const nextPayload = {
+        id: originalQ.id,
+        questionNumber: originalQ.questionNumber,
+        questionText: inlineQText.trim(),
+        subject: inlineQSubject,
+        options: [
+          inlineQOptA.trim(),
+          inlineQOptB.trim(),
+          inlineQOptC.trim(),
+          inlineQOptD.trim(),
+        ] as [string, string, string, string],
+        correctAnswer: inlineQCorrect,
+        explanation: inlineQExplanation.trim(),
+      };
+      await saveSingleJobExamQuestion(selectedCourse.id, selectedTest.id, nextPayload);
+      setTestQuestions((prev) =>
+        prev.map((item) =>
+          item.id === originalQ.id
+            ? {
+                ...item,
+                questionText: nextPayload.questionText,
+                subject: nextPayload.subject,
+                options: nextPayload.options,
+                correctAnswer: nextPayload.correctAnswer,
+                explanation: nextPayload.explanation,
+              }
+            : item
+        )
+      );
+      setInlineEditQuestionId(null);
+      setPublishValidationErrors([]);
+      showToast('success', 'প্রশ্ন ও ব্যাখ্যা সফলভাবে আপডেট হয়েছে।');
+    } catch (err: any) {
+      showToast('error', err?.message || 'প্রশ্ন আপডেট করতে ব্যর্থ হয়েছে।');
+    } finally {
+      setIsSavingInlineQuestion(false);
+    }
+  };
+
   // Separate CSV Preview & Validation State (NEVER writes directly to Firestore on upload)
   const [csvResult, setCsvResult] = useState<JobExamCsvParseResult | null>(null);
   const [selectedCsvRowIds, setSelectedCsvRowIds] = useState<Set<string>>(new Set());
   const [csvFilterMode, setCsvFilterMode] = useState<'all' | 'errors'>('all');
+  const [csvSubjectFilter, setCsvSubjectFilter] = useState<string>('all');
   const [bulkTopicTarget, setBulkTopicTarget] = useState<string>(CANONICAL_HOME_SUBJECTS[0]);
   const [csvImportProgress, setCsvImportProgress] = useState<{
     current: number;
@@ -829,6 +941,7 @@ export default function AdminJobExamBatchManager({
       const parsed = parseJobExamCsvData(text, testQuestions);
       setCsvResult(parsed);
       setSelectedCsvRowIds(new Set());
+      setCsvSubjectFilter('all');
       if (parsed.fileErrors.length > 0) {
         showToast('error', parsed.fileErrors[0]);
       } else {
@@ -1017,7 +1130,67 @@ export default function AdminJobExamBatchManager({
     ([raw, ids]) => ({ raw, ids, count: ids.length })
   );
 
+  // Subject/Topic distribution for Saved Questions filter
+  const savedSubjectCounts = new Map<string, number>();
+  for (const q of testQuestions) {
+    const key = (q.subject || '').trim() || 'অনির্ধারিত';
+    savedSubjectCounts.set(key, (savedSubjectCounts.get(key) || 0) + 1);
+  }
+  const savedSubjectOptions: Array<{ subject: string; count: number }> = [
+    ...CANONICAL_HOME_SUBJECTS.filter((s) => savedSubjectCounts.has(s)).map((s) => ({
+      subject: s,
+      count: savedSubjectCounts.get(s) || 0,
+    })),
+    ...Array.from(savedSubjectCounts.entries())
+      .filter(([s]) => !CANONICAL_HOME_SUBJECTS.includes(s))
+      .map(([subject, count]) => ({ subject, count })),
+  ];
+
+  // Subject/Topic distribution for CSV Preview rows filter
+  const csvSubjectCounts = new Map<string, number>();
+  if (csvResult?.rows) {
+    for (const r of csvResult.rows) {
+      const key = (r.subject || r.rawSubject || '').trim() || 'অনির্ধারিত';
+      csvSubjectCounts.set(key, (csvSubjectCounts.get(key) || 0) + 1);
+    }
+  }
+  const csvSubjectOptions: Array<{ subject: string; count: number }> = [
+    ...CANONICAL_HOME_SUBJECTS.filter((s) => csvSubjectCounts.has(s)).map((s) => ({
+      subject: s,
+      count: csvSubjectCounts.get(s) || 0,
+    })),
+    ...Array.from(csvSubjectCounts.entries())
+      .filter(([s]) => !CANONICAL_HOME_SUBJECTS.includes(s))
+      .map(([subject, count]) => ({ subject, count })),
+  ];
+  const displayedCsvRows = (csvResult?.rows || []).filter((r) => {
+    if (csvFilterMode === 'errors' && r.isValid) return false;
+    if (csvSubjectFilter !== 'all') {
+      const key = (r.subject || r.rawSubject || '').trim() || 'অনির্ধারিত';
+      if (key !== csvSubjectFilter) return false;
+    }
+    return true;
+  });
+
+  const handleSelectSavedSubjectFilter = (subjectKey: string) => {
+    setSavedSubjectFilter(subjectKey);
+    if (
+      subjectKey !== 'all' &&
+      !editingQuestionId &&
+      !qText.trim() &&
+      !qExplanation.trim() &&
+      !qOptA.trim() &&
+      CANONICAL_HOME_SUBJECTS.includes(subjectKey)
+    ) {
+      setQSubject(subjectKey);
+    }
+  };
+
   const displayedSavedQuestions = testQuestions.filter((q) => {
+    if (savedSubjectFilter !== 'all') {
+      const key = (q.subject || '').trim() || 'অনির্ধারিত';
+      if (key !== savedSubjectFilter) return false;
+    }
     const issue = questionIssuesById.get(q.id);
     if (savedQuestionFilter === 'mismatched') return Boolean(issue?.hasSubjectMismatch);
     if (savedQuestionFilter === 'errors') return Boolean(issue?.hasAnyError);
@@ -1034,6 +1207,7 @@ export default function AdminJobExamBatchManager({
       return;
     }
     setSelectedSavedQuestionIds(new Set(list.map((q) => q.id)));
+    setSavedSubjectFilter('all');
     setSavedQuestionFilter(
       mode === 'mismatched' && mismatchedSavedQuestions.length > 0 ? 'mismatched' : 'errors'
     );
@@ -1751,6 +1925,23 @@ export default function AdminJobExamBatchManager({
                                     সব ত্রুটিযুক্ত মার্ক ({csvResult.invalidCount})
                                   </button>
                                 )}
+                                {csvSubjectOptions.length > 1 && (
+                                  <select
+                                    value={csvSubjectFilter}
+                                    onChange={(e) => setCsvSubjectFilter(e.target.value)}
+                                    aria-label="CSV বিষয়/টপিক ফিল্টার"
+                                    className="px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-[11px] font-bold text-slate-700 dark:text-slate-200"
+                                  >
+                                    <option value="all">
+                                      সকল বিষয়/টপিক ({csvResult.rows.length})
+                                    </option>
+                                    {csvSubjectOptions.map((opt) => (
+                                      <option key={opt.subject} value={opt.subject}>
+                                        {opt.subject} ({opt.count})
+                                      </option>
+                                    ))}
+                                  </select>
+                                )}
                                 <button
                                   type="button"
                                   onClick={() =>
@@ -1853,10 +2044,7 @@ export default function AdminJobExamBatchManager({
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
-                                {(csvFilterMode === 'errors'
-                                  ? csvResult.rows.filter((r) => !r.isValid)
-                                  : csvResult.rows
-                                ).map((row) => (
+                                {displayedCsvRows.map((row) => (
                                   <tr
                                     key={row.id}
                                     className={
@@ -2122,8 +2310,14 @@ export default function AdminJobExamBatchManager({
               {/* EXISTING QUESTIONS LIST FOR THIS EXAM */}
               <div ref={savedQuestionsSectionRef} className="space-y-3 scroll-mt-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h5 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
-                    <span>এই পরীক্ষার প্রশ্নসমূহ ({testQuestions.length})</span>
+                  <h5 className="text-sm font-black text-slate-900 dark:text-white flex flex-wrap items-center gap-2">
+                    <span>
+                      এই পরীক্ষার প্রশ্নসমূহ (
+                      {savedSubjectFilter !== 'all' || savedQuestionFilter !== 'all'
+                        ? `দেখানো হচ্ছে ${displayedSavedQuestions.length} / ${testQuestions.length}`
+                        : testQuestions.length}
+                      )
+                    </span>
                     {isLoadingQuestions && (
                       <span className="text-xs text-slate-400 flex items-center gap-1">
                         <Loader2 className="h-3.5 w-3.5 animate-spin" /> লোড হচ্ছে...
@@ -2173,6 +2367,86 @@ export default function AdminJobExamBatchManager({
                     </div>
                   )}
                 </div>
+
+                {/* Subject / Topic Filter Bar */}
+                {testQuestions.length > 0 && savedSubjectOptions.length > 0 && (
+                  <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-700 dark:text-slate-200">
+                        <Filter className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                        <span>বিষয় / টপিক অনুযায়ী প্রশ্ন ফিল্টার করুন:</span>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <select
+                          value={savedSubjectFilter}
+                          onChange={(e) => handleSelectSavedSubjectFilter(e.target.value)}
+                          aria-label="বিষয়/টপিক ফিল্টার ড্রপডাউন"
+                          className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-xs font-bold text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+                        >
+                          <option value="all">সকল বিষয় / টপিক ({testQuestions.length})</option>
+                          {savedSubjectOptions.map((opt) => (
+                            <option key={opt.subject} value={opt.subject}>
+                              {opt.subject} ({opt.count})
+                            </option>
+                          ))}
+                        </select>
+                        {savedSubjectFilter !== 'all' && (
+                          <button
+                            type="button"
+                            onClick={() => setSavedSubjectFilter('all')}
+                            className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-[11px] font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
+                          >
+                            রিসেট
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleSelectSavedSubjectFilter('all')}
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                          savedSubjectFilter === 'all'
+                            ? 'bg-slate-900 dark:bg-emerald-600 text-white shadow-2xs'
+                            : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
+                        }`}
+                      >
+                        সব বিষয় ({testQuestions.length})
+                      </button>
+                      {savedSubjectOptions.map((opt) => {
+                        const active = savedSubjectFilter === opt.subject;
+                        const mathTopic = isMathSubject(opt.subject);
+                        return (
+                          <button
+                            key={opt.subject}
+                            type="button"
+                            onClick={() => handleSelectSavedSubjectFilter(opt.subject)}
+                            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer inline-flex items-center gap-1 ${
+                              active
+                                ? mathTopic
+                                  ? 'bg-indigo-600 text-white shadow-2xs'
+                                  : 'bg-emerald-600 text-white shadow-2xs'
+                                : mathTopic
+                                ? 'bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50'
+                                : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
+                            }`}
+                          >
+                            <span>{opt.subject}</span>
+                            <span className="opacity-85">({opt.count})</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {isMathSubject(savedSubjectFilter) && (
+                      <p className="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50/80 dark:bg-indigo-950/30 border border-indigo-200/80 dark:border-indigo-800/60 px-3 py-1.5 rounded-lg">
+                        গণিত ফিল্টার সক্রিয় — প্রতিটি গণিত প্রশ্ন ও ব্যাখ্যায় এডিট বাটনে ক্লিক করলে ভগ্নাংশ, মিশ্র ভগ্নাংশ, পাওয়ার ও রুট সহ গণিত টুলস সরাসরি চালু হবে।
+                      </p>
+                    )}
+                  </div>
+                )}
 
                 {/* Error Question Marking & Bulk Subject/Topic Matching Toolbar */}
                 {testQuestions.length > 0 &&
@@ -2321,8 +2595,24 @@ export default function AdminJobExamBatchManager({
                     এখনও কোনো প্রশ্ন যুক্ত করা হয়নি। উপরের ম্যানুয়াল ফর্ম বা CSV আপলোড ব্যবহার করুন।
                   </div>
                 ) : displayedSavedQuestions.length === 0 ? (
-                  <div className="p-6 text-center rounded-2xl border border-dashed border-emerald-300 dark:border-emerald-800 text-xs font-bold text-emerald-700 dark:text-emerald-300">
-                    এই ফিল্টারে কোনো ত্রুটিযুক্ত বা অমিল প্রশ্ন নেই!
+                  <div className="p-6 text-center rounded-2xl border border-dashed border-emerald-300 dark:border-emerald-800 text-xs font-bold text-emerald-700 dark:text-emerald-300 space-y-2">
+                    <p>
+                      {savedSubjectFilter !== 'all'
+                        ? `"${savedSubjectFilter}" বিষয়/টপিক ফিল্টারে কোনো প্রশ্ন পাওয়া যায়নি।`
+                        : 'এই ফিল্টারে কোনো ত্রুটিযুক্ত বা অমিল প্রশ্ন নেই!'}
+                    </p>
+                    {savedSubjectFilter !== 'all' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSavedSubjectFilter('all');
+                          setSavedQuestionFilter('all');
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
+                      >
+                        সব বিষয় দেখুন
+                      </button>
+                    )}
                   </div>
                 ) : (
                   <div className="space-y-2.5">
@@ -2330,6 +2620,165 @@ export default function AdminJobExamBatchManager({
                       const originalIndex = testQuestions.findIndex((item) => item.id === q.id);
                       const issue = questionIssuesById.get(q.id);
                       const isMarked = selectedSavedQuestionIds.has(q.id);
+                      const isInlineEditing = inlineEditQuestionId === q.id;
+
+                      if (isInlineEditing) {
+                        const inlineIsMath = isMathSubject(inlineQSubject);
+                        return (
+                          <form
+                            key={q.id}
+                            onSubmit={(e) => handleSaveInlineEdit(e, q)}
+                            className="p-4 rounded-xl border-2 border-indigo-400 dark:border-indigo-600 bg-white dark:bg-slate-800/95 space-y-3.5 shadow-sm"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-700">
+                              <div className="flex items-center gap-2">
+                                <span className="text-xs font-black text-indigo-600 dark:text-indigo-400">
+                                  প্রশ্ন #{originalIndex + 1} সম্পাদনা
+                                </span>
+                                {inlineIsMath && (
+                                  <span className="px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold">
+                                    গণিত টুলস সক্রিয়
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="flex items-center gap-2">
+                                <select
+                                  value={inlineQSubject}
+                                  onChange={(e) => setInlineQSubject(e.target.value)}
+                                  aria-label="প্রশ্নের বিষয় পরিবর্তন করুন"
+                                  className="px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-xs font-bold text-slate-800 dark:text-white"
+                                >
+                                  {CANONICAL_HOME_SUBJECTS.map((subj) => (
+                                    <option key={subj} value={subj}>
+                                      {subj}
+                                    </option>
+                                  ))}
+                                </select>
+                                <button
+                                  type="button"
+                                  onClick={() => setInlineEditQuestionId(null)}
+                                  className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer hover:bg-slate-200"
+                                >
+                                  বাতিল
+                                </button>
+                              </div>
+                            </div>
+
+                            <div>
+                              {inlineIsMath ? (
+                                <MathEditorField
+                                  label="প্রশ্ন বিবরণ (গণিত ফরম্যাট ও ভগ্নাংশ টুলস) *"
+                                  rows={2}
+                                  value={inlineQText}
+                                  onChange={setInlineQText}
+                                  placeholder="গণিত প্রশ্ন লিখুন... (ভগ্নাংশ, পাওয়ার, √ ইত্যাদি বসাতে উপরের টুলস ব্যবহার করুন)"
+                                  required
+                                />
+                              ) : (
+                                <>
+                                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                                    প্রশ্ন বিবরণ *
+                                  </label>
+                                  <textarea
+                                    rows={2}
+                                    value={inlineQText}
+                                    onChange={(e) => setInlineQText(e.target.value)}
+                                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-xs sm:text-sm outline-none focus:ring-2 focus:ring-emerald-500"
+                                    required
+                                  />
+                                </>
+                              )}
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                              {[
+                                { label: 'অপশন ক (A) *', val: inlineQOptA, set: setInlineQOptA },
+                                { label: 'অপশন খ (B) *', val: inlineQOptB, set: setInlineQOptB },
+                                { label: 'অপশন গ (C) *', val: inlineQOptC, set: setInlineQOptC },
+                                { label: 'অপশন ঘ (D) *', val: inlineQOptD, set: setInlineQOptD },
+                              ].map((optField) => (
+                                <div key={optField.label}>
+                                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+                                    {optField.label}
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={optField.val}
+                                    onChange={(e) => optField.set(e.target.value)}
+                                    className="w-full px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-xs outline-none focus:ring-2 focus:ring-emerald-500"
+                                    required
+                                  />
+                                </div>
+                              ))}
+                            </div>
+
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                              <div>
+                                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                                  সঠিক উত্তর *
+                                </label>
+                                <select
+                                  value={inlineQCorrect}
+                                  onChange={(e) => setInlineQCorrect(Number(e.target.value))}
+                                  className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-xs font-bold outline-none focus:ring-2 focus:ring-emerald-500"
+                                >
+                                  <option value={0}>ক (Option A)</option>
+                                  <option value={1}>খ (Option B)</option>
+                                  <option value={2}>গ (Option C)</option>
+                                  <option value={3}>ঘ (Option D)</option>
+                                </select>
+                              </div>
+                              <div className="md:col-span-2">
+                                {inlineIsMath ? (
+                                  <MathEditorField
+                                    label="ব্যাখ্যা / সমাধান — গণিত টুলস (ঐচ্ছিক)"
+                                    rows={3}
+                                    value={inlineQExplanation}
+                                    onChange={setInlineQExplanation}
+                                    placeholder="গণিতের সমাধান লিখুন (ভগ্নাংশ, পাওয়ার বা সমীকরণ ব্লক টুল ব্যবহার করুন)..."
+                                  />
+                                ) : (
+                                  <>
+                                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                                      ব্যাখ্যা / সমাধান (ঐচ্ছিক)
+                                    </label>
+                                    <textarea
+                                      rows={2}
+                                      value={inlineQExplanation}
+                                      onChange={(e) => setInlineQExplanation(e.target.value)}
+                                      placeholder="উত্তরের ব্যাখ্যা লিখুন..."
+                                      className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-xs outline-none focus:ring-2 focus:ring-emerald-500"
+                                    />
+                                  </>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="flex items-center justify-end gap-2 pt-1">
+                              <button
+                                type="button"
+                                onClick={() => setInlineEditQuestionId(null)}
+                                className="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer"
+                              >
+                                বাতিল
+                              </button>
+                              <button
+                                type="submit"
+                                disabled={isSavingInlineQuestion}
+                                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                              >
+                                {isSavingInlineQuestion ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <Save className="h-3.5 w-3.5" />
+                                )}
+                                <span>আপডেট সংরক্ষণ করুন</span>
+                              </button>
+                            </div>
+                          </form>
+                        );
+                      }
 
                       return (
                         <div
@@ -2456,9 +2905,13 @@ export default function AdminJobExamBatchManager({
                           <div className="flex items-center gap-1.5 shrink-0">
                             <button
                               type="button"
-                              onClick={() => handleLoadQuestionForEdit(q)}
+                              onClick={() => handleOpenInlineEdit(q)}
                               className="p-2 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-indigo-100 hover:text-indigo-700 cursor-pointer"
-                              title="এডিট"
+                              title={
+                                isMathSubject(q.subject)
+                                  ? 'এডিট (গণিত ও ভগ্নাংশ টুলস)'
+                                  : 'এডিট'
+                              }
                             >
                               <Edit3 className="h-3.5 w-3.5" />
                             </button>

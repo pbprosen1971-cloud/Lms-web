@@ -49,6 +49,38 @@ export function normalizeRollNumber(raw: string | number): string {
   return str;
 }
 
+/**
+ * Formats a clean URL slug (supports English and Bengali characters).
+ */
+export function formatJobResultSlug(rawInput: string): string {
+  return (rawInput || '')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^\u0980-\u09FFa-z0-9\s-]/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
+/**
+ * Live-sanitizes slug while typing without stripping a trailing hyphen.
+ */
+export function sanitizeJobResultSlugTyping(rawInput: string): string {
+  return (rawInput || '')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, '-')
+    .replace(/[^\u0980-\u09FFa-z0-9-]/g, '')
+    .replace(/-+/g, '-')
+    .replace(/^-+/, '');
+}
+
+export function generateJobResultSlug(title: string): string {
+  const cleaned = formatJobResultSlug(title);
+  return cleaned || `job-result-${Date.now()}`;
+}
+
 export interface CsvParseResult {
   rollNumbers: string[];
   totalParsed: number;
@@ -187,6 +219,7 @@ export function subscribeToPublishedJobResults(
           if (data && data.status === 'published') {
             summaries.push({
               id: docSnap.id,
+              slug: data.slug || '',
               examTitle: data.examTitle || 'চাকরি পরীক্ষার ফলাফল',
               examDate: data.examDate || '',
               totalQualified:
@@ -248,6 +281,7 @@ export function subscribeToAllJobResultsForAdmin(
               : [];
             list.push({
               id: docSnap.id,
+              slug: data.slug || '',
               examTitle: data.examTitle || '',
               examDate: data.examDate || '',
               rollNumbers: rolls,
@@ -305,8 +339,13 @@ export async function saveJobResultToFirestore(
     new Set(resultData.rollNumbers.map((r) => normalizeRollNumber(r)).filter(Boolean))
   );
 
+  const resolvedSlug = resultData.slug
+    ? formatJobResultSlug(resultData.slug) || generateJobResultSlug(resultData.examTitle)
+    : generateJobResultSlug(resultData.examTitle);
+
   const payload: JobExamResult = {
     id: resultId,
+    slug: resolvedSlug,
     examTitle: resultData.examTitle.trim(),
     examDate: resultData.examDate.trim(),
     rollNumbers: normalizedRolls,

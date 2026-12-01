@@ -18,6 +18,8 @@
 @layer base {
   html {
     color-scheme: light;
+    overflow-x: clip;
+    max-width: 100%;
   }
 
   html.dark {
@@ -28,6 +30,8 @@
     font-family: var(--font-sans);
     background-color: #ffffff;
     color: #0f172a;
+    overflow-x: clip;
+    max-width: 100%;
     transition: background-color 0.3s ease, color 0.3s ease;
   }
 

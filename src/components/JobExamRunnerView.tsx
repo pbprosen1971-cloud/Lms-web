@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { scrollPageToTopInstant } from '../lib/scrollUtils';
 import {
   Clock,
   CheckCircle2,
@@ -114,9 +115,19 @@ export default function JobExamRunnerView({
   };
 
   useEffect(() => {
+    scrollPageToTopInstant();
     initExamSession(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [course.id, exam.id]);
+
+  const isFirstAttemptModeRef = useRef(true);
+  useEffect(() => {
+    if (isFirstAttemptModeRef.current) {
+      isFirstAttemptModeRef.current = false;
+      return;
+    }
+    scrollPageToTopInstant();
+  }, [Boolean(completedAttempt)]);
 
   // Countdown timer while actively taking exam
   useEffect(() => {
@@ -180,7 +191,7 @@ export default function JobExamRunnerView({
 
       setAnswersMap(unlockedKeys);
       setCompletedAttempt(attempt);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      scrollPageToTopInstant();
     } catch (err: any) {
       console.error('Submit Job Exam Attempt Error:', err);
       submittedRef.current = false;

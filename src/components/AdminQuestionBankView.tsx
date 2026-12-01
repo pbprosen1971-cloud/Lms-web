@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { scrollPageToTopInstant } from '../lib/scrollUtils';
 import {
   BookOpen,
   Plus,
@@ -98,6 +99,7 @@ export const AdminQuestionBankView: React.FC<AdminQuestionBankViewProps> = ({
 
   // Tabs / Active View inside Question Bank: 'home_banks' | 'list' | 'manual_add'
   const [activeSubTab, setActiveSubTab] = useState<'home_banks' | 'list' | 'manual_add'>('home_banks');
+  const isFirstSubTabRenderRef = useRef<boolean>(true);
 
   // Search & Filter state for /QuestionBank standalone list
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -140,6 +142,14 @@ export const AdminQuestionBankView: React.FC<AdminQuestionBankViewProps> = ({
   // Pagination for Question List
   const [currentPage, setCurrentPage] = useState<number>(1);
   const pageSize = 12;
+
+  useEffect(() => {
+    if (isFirstSubTabRenderRef.current) {
+      isFirstSubTabRenderRef.current = false;
+      return;
+    }
+    scrollPageToTopInstant();
+  }, [activeSubTab, currentPage]);
 
   // Manual Question Form State
   const [formMinistryChoice, setFormMinistryChoice] = useState<string>('');

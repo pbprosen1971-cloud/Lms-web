@@ -454,6 +454,7 @@ export interface BroadcastNotification {
 // ==========================================
 export interface JobExamResult {
   id: string;
+  slug?: string;
   examTitle: string;
   examDate: string; // e.g. '2026-10-25'
   rollNumbers: string[]; // List of qualified roll numbers
@@ -469,6 +470,7 @@ export interface JobExamResult {
 
 export interface JobExamResultSummary {
   id: string;
+  slug?: string;
   examTitle: string;
   examDate: string;
   totalQualified: number;

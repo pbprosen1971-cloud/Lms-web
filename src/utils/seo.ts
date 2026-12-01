@@ -399,6 +399,22 @@ export function normalizeViewKey(input: string): string {
     return 'job-exam-batch';
   }
 
+  if (
+    clean === '/all-job-result' ||
+    clean === 'all-job-result' ||
+    clean === '/all-job-results' ||
+    clean === 'all-job-results' ||
+    clean === '/job-result' ||
+    clean === 'job-result' ||
+    clean === '/job-results' ||
+    clean === 'job-results' ||
+    clean === '/alljobresult' ||
+    clean === 'alljobresult' ||
+    clean.startsWith('/all-job-result/')
+  ) {
+    return 'job-result';
+  }
+
   if (clean === '/registration' || clean === 'registration' || clean === '/register' || clean === 'register') {
     return 'register';
   }

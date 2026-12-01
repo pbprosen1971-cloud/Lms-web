@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { scrollPageToTopInstant } from '../lib/scrollUtils';
 import {
   Clock,
   CheckCircle2,
@@ -49,6 +50,15 @@ export default function DailyPracticeView({ user, exams, setView }: DailyPractic
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [timerSeconds, setTimerSeconds] = useState(0);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const isFirstDailyModeRenderRef = useRef(true);
+
+  useEffect(() => {
+    if (isFirstDailyModeRenderRef.current) {
+      isFirstDailyModeRenderRef.current = false;
+      return;
+    }
+    scrollPageToTopInstant();
+  }, [submitted, showReview]);
 
   // Flatten all available questions from passed exams
   const availableQuestionsFromExams = useMemo(() => {

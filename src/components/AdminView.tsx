@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { scrollPageToTopInstant } from '../lib/scrollUtils';
 import {
   LayoutDashboard,
   Users,
@@ -186,6 +187,15 @@ export default function AdminView({
   platformSettings,
 }: AdminViewProps) {
   const [activeTab, setActiveTab] = useState<'analytics' | 'students' | 'results' | 'create_exam' | 'questions' | 'question_management' | 'settings' | 'upcoming_exams' | 'live_archived_exams' | 'google_sheets' | 'referral_leaderboard' | 'study_materials' | 'payments' | 'notifications' | 'csv_diagnostics' | 'job_results' | 'articles' | 'job_exam_batch'>('analytics');
+  const isFirstAdminTabRenderRef = useRef<boolean>(true);
+  useEffect(() => {
+    if (isFirstAdminTabRenderRef.current) {
+      isFirstAdminTabRenderRef.current = false;
+      return;
+    }
+    scrollPageToTopInstant();
+  }, [activeTab]);
+
   const [firebaseAuthChecked, setFirebaseAuthChecked] = useState<boolean>(false);
   const [hasActiveFirebaseAuth, setHasActiveFirebaseAuth] = useState<boolean>(Boolean(auth.currentUser));
   const [reconnectingAuth, setReconnectingAuth] = useState<boolean>(false);

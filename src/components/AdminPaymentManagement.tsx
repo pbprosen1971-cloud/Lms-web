@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { scrollPageToTopInstant } from '../lib/scrollUtils';
 import {
   CreditCard,
   Settings,
@@ -58,6 +59,14 @@ const METHOD_DETAILS: Record<PaymentMethodType, { name: string; color: string; b
 
 export default function AdminPaymentManagement({ currentUser }: AdminPaymentManagementProps) {
   const [subTab, setSubTab] = useState<'requests' | 'settings'>('requests');
+  const isFirstPaymentSubTabRef = useRef(true);
+  useEffect(() => {
+    if (isFirstPaymentSubTabRef.current) {
+      isFirstPaymentSubTabRef.current = false;
+      return;
+    }
+    scrollPageToTopInstant();
+  }, [subTab]);
   const [requests, setRequests] = useState<PaymentRequest[]>([]);
   const [loadingRequests, setLoadingRequests] = useState(true);
   const [methods, setMethods] = useState<Record<PaymentMethodType, PaymentMethodConfig>>(DEFAULT_PAYMENT_CONFIGS);

@@ -28,8 +28,11 @@ const MATH_SYMBOLS: Array<{ label: string; insert: string; title: string }> = [
   { label: '÷', insert: '\\div ', title: 'ভাগ (÷)' },
   { label: '±', insert: '\\pm ', title: 'প্লাস-মাইনাস (±)' },
   { label: '≠', insert: '\\neq ', title: 'সমান নয় (≠)' },
+  { label: '≈', insert: '\\approx ', title: 'প্রায় সমান (≈)' },
   { label: '≤', insert: '\\le ', title: 'ছোট বা সমান (≤)' },
   { label: '≥', insert: '\\ge ', title: 'বড় বা সমান (≥)' },
+  { label: '⇒', insert: '\\Rightarrow ', title: 'বা / অতএব চিহ্ন (⇒)' },
+  { label: '∴', insert: '\\therefore ', title: 'অতএব (∴)' },
   { label: '°', insert: '^\\circ', title: 'ডিগ্রি (°)' },
   { label: 'π', insert: '\\pi ', title: 'পাই (π)' },
   { label: 'θ', insert: '\\theta ', title: 'থিটা (θ)' },
@@ -111,6 +114,31 @@ export const MathEditorField: React.FC<MathEditorFieldProps> = ({
     });
   };
 
+  const handleMixedFraction = () => {
+    insertAtCursor((selected, insideMath) => {
+      const trimmed = selected.trim();
+      const mixedMatch = trimmed.match(/^([^\s/]+)\s+([^/\n]+)\/([^/\n]+)$/);
+      if (mixedMatch) {
+        const [, whole, num, den] = mixedMatch;
+        const core = `${whole.trim()}\\frac{${num.trim()}}{${den.trim()}}`;
+        const wrapped = insideMath ? core : `$${core}$`;
+        return {
+          text: wrapped,
+          selectStartOffset: wrapped.length,
+          selectEndOffset: wrapped.length,
+        };
+      }
+      const core = `২\\frac{১}{৩}`;
+      const wrapped = insideMath ? core : `$${core}$`;
+      const numStart = wrapped.indexOf('২');
+      return {
+        text: wrapped,
+        selectStartOffset: numStart,
+        selectEndOffset: wrapped.length - (insideMath ? 0 : 1),
+      };
+    });
+  };
+
   const handlePower = () => {
     insertAtCursor((selected, insideMath) => {
       const trimmed = selected.trim();
@@ -168,6 +196,20 @@ export const MathEditorField: React.FC<MathEditorFieldProps> = ({
     insertAtCursor((selected, insideMath) => {
       const inner = selected.trim() || 'x';
       const core = `\\sqrt{${inner}}`;
+      const wrapped = insideMath ? core : `$${core}$`;
+      const pos = wrapped.lastIndexOf(inner);
+      return {
+        text: wrapped,
+        selectStartOffset: pos,
+        selectEndOffset: pos + inner.length,
+      };
+    });
+  };
+
+  const handleCubeRoot = () => {
+    insertAtCursor((selected, insideMath) => {
+      const inner = selected.trim() || 'x';
+      const core = `\\sqrt[3]{${inner}}`;
       const wrapped = insideMath ? core : `$${core}$`;
       const pos = wrapped.lastIndexOf(inner);
       return {
@@ -238,6 +280,14 @@ export const MathEditorField: React.FC<MathEditorFieldProps> = ({
         </button>
         <button
           type="button"
+          onClick={handleMixedFraction}
+          className={btnCls}
+          title="মিশ্র ভগ্নাংশ বসান (যেমন: 2 1/3)"
+        >
+          a b/c মিশ্র
+        </button>
+        <button
+          type="button"
           onClick={handlePower}
           className={btnCls}
           title="পাওয়ার / সূচক বসান (যেমন: 2^5)"
@@ -259,6 +309,14 @@ export const MathEditorField: React.FC<MathEditorFieldProps> = ({
           title="বর্গমূল চিহ্ন (√)"
         >
           √x
+        </button>
+        <button
+          type="button"
+          onClick={handleCubeRoot}
+          className={btnCls}
+          title="ঘনমূল চিহ্ন (∛)"
+        >
+          ∛x
         </button>
         <button
           type="button"

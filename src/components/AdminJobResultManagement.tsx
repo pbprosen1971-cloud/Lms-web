@@ -26,6 +26,7 @@ import {
   Hash,
   Download,
   Users,
+  Link2,
 } from 'lucide-react';
 import { JobExamResult } from '../types';
 import {
@@ -35,6 +36,9 @@ import {
   deleteJobResultFromFirestore,
   parseJobResultCsv,
   normalizeRollNumber,
+  formatJobResultSlug,
+  sanitizeJobResultSlugTyping,
+  generateJobResultSlug,
   CsvParseResult,
 } from '../services/jobResultService';
 import { toBengaliDigits, formatBengaliDateTimeSafe } from '../lib/dateUtils';
@@ -56,6 +60,8 @@ export default function AdminJobResultManagement({
   // Form State
   const [showAddForm, setShowAddForm] = useState<boolean>(false);
   const [formExamTitle, setFormExamTitle] = useState<string>('');
+  const [formSlug, setFormSlug] = useState<string>('');
+  const [formSlugMode, setFormSlugMode] = useState<'auto' | 'custom'>('auto');
   const [formExamDate, setFormExamDate] = useState<string>('');
   const [formStatus, setFormStatus] = useState<'published' | 'unpublished'>('published');
   const [formNotes, setFormNotes] = useState<string>('');
@@ -70,6 +76,8 @@ export default function AdminJobResultManagement({
   // Edit Modal State
   const [editingResult, setEditingResult] = useState<JobExamResult | null>(null);
   const [editTitle, setEditTitle] = useState<string>('');
+  const [editSlug, setEditSlug] = useState<string>('');
+  const [editSlugMode, setEditSlugMode] = useState<'auto' | 'custom'>('auto');
   const [editDate, setEditDate] = useState<string>('');
   const [editStatus, setEditStatus] = useState<'published' | 'unpublished'>('published');
   const [editNotes, setEditNotes] = useState<string>('');
@@ -178,6 +186,35 @@ export default function AdminJobResultManagement({
     return { totalExams, publishedCount, unpublishedCount, totalQualified };
   }, [results]);
 
+  // Live duplicate slug checks
+  const currentAddSlug = useMemo(() => {
+    return formSlugMode === 'custom'
+      ? formatJobResultSlug(formSlug)
+      : formatJobResultSlug(formExamTitle);
+  }, [formSlugMode, formSlug, formExamTitle]);
+
+  const isAddSlugDuplicate = useMemo(() => {
+    if (!currentAddSlug) return false;
+    return results.some(
+      (r) => (r.slug || formatJobResultSlug(r.examTitle)).trim().toLowerCase() === currentAddSlug.toLowerCase()
+    );
+  }, [currentAddSlug, results]);
+
+  const currentEditSlug = useMemo(() => {
+    return editSlugMode === 'custom'
+      ? formatJobResultSlug(editSlug)
+      : formatJobResultSlug(editTitle);
+  }, [editSlugMode, editSlug, editTitle]);
+
+  const isEditSlugDuplicate = useMemo(() => {
+    if (!currentEditSlug || !editingResult) return false;
+    return results.some(
+      (r) =>
+        r.id !== editingResult.id &&
+        (r.slug || formatJobResultSlug(r.examTitle)).trim().toLowerCase() === currentEditSlug.toLowerCase()
+    );
+  }, [currentEditSlug, editingResult, results]);
+
   // Handle CSV Upload for New Form
   const handleCsvFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -248,6 +285,30 @@ export default function AdminJobResultManagement({
       setErrorMsg('পরীক্ষা অনুষ্ঠিত তারিখ প্রদান করা আবশ্যক।');
       return;
     }
+
+    const resolvedSlug =
+      formSlugMode === 'custom'
+        ? formatJobResultSlug(formSlug)
+        : formatJobResultSlug(formExamTitle.trim());
+
+    if (formSlugMode === 'custom' && !resolvedSlug) {
+      setErrorMsg('সঠিক কাস্টম URL Slug লিখুন অথবা "শিরোনাম অনুযায়ী" অপশন নির্বাচন করুন।');
+      return;
+    }
+
+    const finalSlug = resolvedSlug || generateJobResultSlug(formExamTitle.trim());
+    const isDuplicateSlug = results.some(
+      (r) =>
+        (r.slug || formatJobResultSlug(r.examTitle)).trim().toLowerCase() ===
+        finalSlug.toLowerCase()
+    );
+    if (isDuplicateSlug) {
+      setErrorMsg(
+        `"${finalSlug}" URL Slug ইতিমধ্যে অন্য একটি ফলাফলে ব্যবহৃত হয়েছে। অনুগ্রহ করে ভিন্ন Slug দিন।`
+      );
+      return;
+    }
+
     if (!csvParseData || csvParseData.rollNumbers.length === 0) {
       setErrorMsg('উত্তীর্ণ রোল নম্বরের তালিকা সম্বলিত CSV ফাইল আপলোড করা আবশ্যক।');
       return;
@@ -259,6 +320,7 @@ export default function AdminJobResultManagement({
       await saveJobResultToFirestore(
         {
           examTitle: formExamTitle.trim(),
+          slug: finalSlug,
           examDate: formExamDate.trim(),
           rollNumbers: csvParseData.rollNumbers,
           status: formStatus,
@@ -276,6 +338,8 @@ export default function AdminJobResultManagement({
 
       // Reset form
       setFormExamTitle('');
+      setFormSlug('');
+      setFormSlugMode('auto');
       setFormExamDate('');
       setFormStatus('published');
       setFormNotes('');
@@ -294,8 +358,14 @@ export default function AdminJobResultManagement({
 
   // Open Edit Modal
   const handleOpenEditModal = (res: JobExamResult) => {
+    const autoFromTitle = formatJobResultSlug(res.examTitle || '');
+    const existingSlug = res.slug ? formatJobResultSlug(res.slug) || res.slug.trim() : autoFromTitle;
+    const isAutoMatch = !res.slug || existingSlug === autoFromTitle;
+
     setEditingResult(res);
     setEditTitle(res.examTitle || '');
+    setEditSlug(existingSlug);
+    setEditSlugMode(isAutoMatch ? 'auto' : 'custom');
     setEditDate(res.examDate || '');
     setEditStatus(res.status || 'published');
     setEditNotes(res.notes || res.postName || '');
@@ -313,6 +383,30 @@ export default function AdminJobResultManagement({
       return;
     }
 
+    const resolvedSlug =
+      editSlugMode === 'custom'
+        ? formatJobResultSlug(editSlug)
+        : formatJobResultSlug(editTitle.trim());
+
+    if (editSlugMode === 'custom' && !resolvedSlug) {
+      setErrorMsg('সঠিক কাস্টম URL Slug লিখুন অথবা "শিরোনাম অনুযায়ী" অপশন নির্বাচন করুন।');
+      return;
+    }
+
+    const finalSlug = resolvedSlug || generateJobResultSlug(editTitle.trim());
+    const isDuplicateSlug = results.some(
+      (r) =>
+        r.id !== editingResult.id &&
+        (r.slug || formatJobResultSlug(r.examTitle)).trim().toLowerCase() ===
+          finalSlug.toLowerCase()
+    );
+    if (isDuplicateSlug) {
+      setErrorMsg(
+        `"${finalSlug}" URL Slug ইতিমধ্যে অন্য একটি ফলাফলে ব্যবহৃত হয়েছে। অনুগ্রহ করে ভিন্ন Slug দিন।`
+      );
+      return;
+    }
+
     setIsSavingEdit(true);
     try {
       const rollsToSave = editCsvParseData
@@ -325,6 +419,7 @@ export default function AdminJobResultManagement({
         {
           id: editingResult.id,
           examTitle: editTitle.trim(),
+          slug: finalSlug,
           examDate: editDate.trim(),
           rollNumbers: rollsToSave,
           status: editStatus,
@@ -576,7 +671,13 @@ export default function AdminJobResultManagement({
                   required
                   placeholder="যেমন: স্বাস্থ্য সহকারী নিয়োগ পরীক্ষার ফলাফল"
                   value={formExamTitle}
-                  onChange={(e) => setFormExamTitle(e.target.value)}
+                  onChange={(e) => {
+                    const nextTitle = e.target.value;
+                    setFormExamTitle(nextTitle);
+                    if (formSlugMode === 'auto') {
+                      setFormSlug(formatJobResultSlug(nextTitle));
+                    }
+                  }}
                   className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl text-xs sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
@@ -658,6 +759,100 @@ export default function AdminJobResultManagement({
                   </button>
                 </div>
               </div>
+            </div>
+
+            {/* Custom URL Slug Option (Add Form) */}
+            <div className="p-3.5 sm:p-4 rounded-2xl bg-slate-50/80 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                  <Link2 className="h-3.5 w-3.5 text-emerald-600" />
+                  <span>রেজাল্ট URL Slug</span>
+                </span>
+                <div className="inline-flex rounded-lg bg-white dark:bg-slate-800 p-0.5 border border-slate-200 dark:border-slate-700">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFormSlugMode('auto');
+                      setFormSlug(formatJobResultSlug(formExamTitle));
+                    }}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
+                      formSlugMode === 'auto'
+                        ? 'bg-emerald-600 text-white shadow-2xs'
+                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    শিরোনাম অনুযায়ী
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFormSlugMode('custom');
+                      if (!formSlug.trim()) {
+                        setFormSlug(formatJobResultSlug(formExamTitle));
+                      }
+                    }}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
+                      formSlugMode === 'custom'
+                        ? 'bg-emerald-600 text-white shadow-2xs'
+                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    কাস্টম Slug
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                <div className="flex-1 flex items-center rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 overflow-hidden focus-within:ring-2 focus-within:ring-emerald-500">
+                  <span className="px-2.5 py-2.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 border-r border-slate-200 dark:border-slate-700 shrink-0">
+                    /all-job-result/
+                  </span>
+                  <input
+                    type="text"
+                    value={formSlugMode === 'auto' ? formatJobResultSlug(formExamTitle) : formSlug}
+                    readOnly={formSlugMode === 'auto'}
+                    onChange={(e) => {
+                      if (formSlugMode === 'custom') {
+                        setFormSlug(sanitizeJobResultSlugTyping(e.target.value));
+                      }
+                    }}
+                    onBlur={() => {
+                      if (formSlugMode === 'custom') {
+                        setFormSlug((prev) => formatJobResultSlug(prev));
+                      }
+                    }}
+                    placeholder={
+                      formSlugMode === 'auto'
+                        ? 'শিরোনাম লিখলে স্বয়ংক্রিয়ভাবে তৈরি হবে...'
+                        : 'যেমন: health-assistant-result-2026'
+                    }
+                    className={`w-full px-3 py-2.5 text-xs font-semibold outline-none ${
+                      formSlugMode === 'auto'
+                        ? 'bg-slate-50 dark:bg-slate-900 text-slate-500 dark:text-slate-400 cursor-not-allowed'
+                        : 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white'
+                    }`}
+                  />
+                </div>
+
+                {formSlugMode === 'custom' && (
+                  <button
+                    type="button"
+                    onClick={() => setFormSlug(formatJobResultSlug(formExamTitle))}
+                    className="px-3 py-2.5 rounded-xl bg-slate-200/80 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-[11px] font-bold text-slate-700 dark:text-slate-200 flex items-center justify-center gap-1 shrink-0 cursor-pointer"
+                    title="শিরোনাম থেকে Slug তৈরি করুন"
+                  >
+                    <RefreshCw className="h-3 w-3" />
+                    <span>শিরোনাম থেকে নিন</span>
+                  </button>
+                )}
+              </div>
+
+              {isAddSlugDuplicate && (
+                <p className="text-[11px] font-bold text-rose-600 dark:text-rose-400 flex items-center gap-1">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                  <span>এই URL Slug ইতিমধ্যে ব্যবহৃত হয়েছে — অনুগ্রহ করে ভিন্ন একটি Slug দিন।</span>
+                </p>
+              )}
             </div>
 
             {/* Publication Status & Notes */}
@@ -987,6 +1182,9 @@ export default function AdminJobResultManagement({
                             পদ: {item.postName || item.notes}
                           </div>
                         )}
+                        <div className="text-[10px] text-slate-400 font-mono mt-0.5 line-clamp-1">
+                          /all-job-result/{item.slug || item.id}
+                        </div>
                       </td>
 
                       {/* Date */}
@@ -1087,7 +1285,7 @@ export default function AdminJobResultManagement({
       {/* MODAL: EDIT RESULT */}
       {editingResult && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-fadeIn">
-          <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-3xl p-6 sm:p-7 max-w-xl w-full shadow-2xl space-y-5">
+          <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-3xl p-6 sm:p-7 max-w-xl w-full max-h-[90vh] overflow-y-auto shadow-2xl space-y-5">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-700">
               <h4 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
                 <Edit3 className="h-4 w-4 text-emerald-600" />
@@ -1108,9 +1306,109 @@ export default function AdminJobResultManagement({
                   type="text"
                   required
                   value={editTitle}
-                  onChange={(e) => setEditTitle(e.target.value)}
+                  onChange={(e) => {
+                    const nextTitle = e.target.value;
+                    setEditTitle(nextTitle);
+                    if (editSlugMode === 'auto') {
+                      setEditSlug(formatJobResultSlug(nextTitle));
+                    }
+                  }}
                   className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
+              </div>
+
+              {/* Custom URL Slug Option (Edit Modal) */}
+              <div className="p-3 rounded-xl bg-slate-50/80 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                    <Link2 className="h-3.5 w-3.5 text-emerald-600" />
+                    <span>রেজাল্ট URL Slug</span>
+                  </span>
+                  <div className="inline-flex rounded-lg bg-white dark:bg-slate-800 p-0.5 border border-slate-200 dark:border-slate-700">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditSlugMode('auto');
+                        setEditSlug(formatJobResultSlug(editTitle));
+                      }}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
+                        editSlugMode === 'auto'
+                          ? 'bg-emerald-600 text-white shadow-2xs'
+                          : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      শিরোনাম অনুযায়ী
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditSlugMode('custom');
+                        if (!editSlug.trim()) {
+                          setEditSlug(formatJobResultSlug(editTitle));
+                        }
+                      }}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
+                        editSlugMode === 'custom'
+                          ? 'bg-emerald-600 text-white shadow-2xs'
+                          : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      কাস্টম Slug
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                  <div className="flex-1 flex items-center rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 overflow-hidden focus-within:ring-2 focus-within:ring-emerald-500">
+                    <span className="px-2.5 py-2 text-[11px] font-semibold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 border-r border-slate-200 dark:border-slate-700 shrink-0">
+                      /all-job-result/
+                    </span>
+                    <input
+                      type="text"
+                      value={editSlugMode === 'auto' ? formatJobResultSlug(editTitle) : editSlug}
+                      readOnly={editSlugMode === 'auto'}
+                      onChange={(e) => {
+                        if (editSlugMode === 'custom') {
+                          setEditSlug(sanitizeJobResultSlugTyping(e.target.value));
+                        }
+                      }}
+                      onBlur={() => {
+                        if (editSlugMode === 'custom') {
+                          setEditSlug((prev) => formatJobResultSlug(prev));
+                        }
+                      }}
+                      placeholder={
+                        editSlugMode === 'auto'
+                          ? 'শিরোনাম লিখলে স্বয়ংক্রিয়ভাবে তৈরি হবে...'
+                          : 'যেমন: health-assistant-result-2026'
+                      }
+                      className={`w-full px-2.5 py-2 text-xs font-semibold outline-none ${
+                        editSlugMode === 'auto'
+                          ? 'bg-slate-50 dark:bg-slate-900 text-slate-500 dark:text-slate-400 cursor-not-allowed'
+                          : 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white'
+                      }`}
+                    />
+                  </div>
+
+                  {editSlugMode === 'custom' && (
+                    <button
+                      type="button"
+                      onClick={() => setEditSlug(formatJobResultSlug(editTitle))}
+                      className="px-2.5 py-2 rounded-xl bg-slate-200/80 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-[11px] font-bold text-slate-700 dark:text-slate-200 flex items-center justify-center gap-1 shrink-0 cursor-pointer"
+                      title="শিরোনাম থেকে Slug তৈরি করুন"
+                    >
+                      <RefreshCw className="h-3 w-3" />
+                      <span>শিরোনাম থেকে নিন</span>
+                    </button>
+                  )}
+                </div>
+
+                {isEditSlugDuplicate && (
+                  <p className="text-[11px] font-bold text-rose-600 dark:text-rose-400 flex items-center gap-1">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                    <span>এই URL Slug ইতিমধ্যে অন্য একটি ফলাফলে ব্যবহৃত হয়েছে — ভিন্ন Slug দিন।</span>
+                  </p>
+                )}
               </div>
 
               <div className="space-y-1">

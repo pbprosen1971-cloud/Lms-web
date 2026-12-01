@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { scrollPageToTopInstant } from '../lib/scrollUtils';
 import confetti from 'canvas-confetti';
 import {
   Briefcase,
@@ -120,7 +121,16 @@ export default function JobExamBatchView({
   const [paymentSuccessTrx, setPaymentSuccessTrx] = useState('');
   const [copiedCourseId, setCopiedCourseId] = useState<string | null>(null);
   const [shareToastMsg, setShareToastMsg] = useState<string>('');
-  const lastHandledSlugRef = React.useRef<string>('');
+  const lastHandledSlugRef = useRef<string>('');
+  const isFirstSubViewRenderRef = useRef<boolean>(true);
+
+  useEffect(() => {
+    if (isFirstSubViewRenderRef.current) {
+      isFirstSubViewRenderRef.current = false;
+      return;
+    }
+    scrollPageToTopInstant();
+  }, [activeCourse?.id, runningExam?.exam?.id]);
 
   const getCourseShareSlug = (course: JobExamCourse): string =>
     course.slug && course.slug.trim() ? course.slug.trim() : course.id;
@@ -536,7 +546,7 @@ export default function JobExamBatchView({
     setActiveExpandedSyllabusIdx(null);
     setActiveCourse(course);
     onSelectCourseSlug?.(slug);
-    window.scrollTo({ top: 0, behavior: 'instant' });
+    scrollPageToTopInstant();
   };
 
   const handleShareCourse = async (course: JobExamCourse) => {
@@ -623,7 +633,7 @@ export default function JobExamBatchView({
         initialReviewAttempt={runningExam.reviewAttempt || null}
         onBackToCourse={() => {
           setRunningExam(null);
-          window.scrollTo({ top: 0, behavior: 'instant' });
+          scrollPageToTopInstant();
         }}
       />
     );
@@ -826,7 +836,7 @@ export default function JobExamBatchView({
                         className="flex-1 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-extrabold shadow-sm flex items-center justify-center gap-1.5 transition-all cursor-pointer"
                       >
                         <Play className="h-4 w-4 fill-current" />
-                        <span>{latestAttempt ? 'আবার পরীক্ষা দিন' : 'Start Exam'}</span>
+                        <span>{latestAttempt ? 'আবার পরীক্ষা দিন' : 'পরীক্ষা দিন'}</span>
                       </button>
 
                       {latestAttempt && (
@@ -982,10 +992,6 @@ export default function JobExamBatchView({
       {/* Page Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-slate-200/80 dark:border-slate-800 pb-6">
         <div className="space-y-2 max-w-2xl">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-400 text-xs font-extrabold">
-            <Briefcase className="h-3.5 w-3.5" />
-            <span>Job Exam Batch</span>
-          </div>
           <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
             চাকরি প্রস্তুতি স্পেশাল এক্সাম ব্যাচসমূহ
           </h1>

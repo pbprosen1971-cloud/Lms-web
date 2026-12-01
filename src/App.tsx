@@ -3,8 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { scrollPageToTopInstant } from './lib/scrollUtils';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import HomeView from './components/HomeView';
@@ -123,7 +124,7 @@ const pathToView = (pathname: string): string => {
   if (p === '/live-exam' || p === '/live-exams' || p === '/liveexam') return 'live-exam';
   if (p === '/job-exam-batch' || p === '/job-exam-batches' || p.startsWith('/job-exam-batch/')) return 'job-exam-batch';
   if (p === '/job-questionbank' || p === '/questionbank' || p === '/question-bank' || p === '/jobquestionbank') return 'job-questionbank';
-  if (p === '/all-job-result' || p === '/all-job-results' || p === '/job-result' || p === '/job-results' || p === '/alljobresult') return 'job-result';
+  if (p === '/all-job-result' || p === '/all-job-results' || p === '/job-result' || p === '/job-results' || p === '/alljobresult' || p.startsWith('/all-job-result/')) return 'job-result';
   if (p === '/registration' || p === '/register') return 'register';
   if (p === '/login') return 'login';
   if (p === '/exam') return 'exam';
@@ -156,7 +157,7 @@ const viewToPath = (view: string, slug?: string): string => {
     case 'job-questionbank':
       return '/job-questionbank';
     case 'job-result':
-      return '/all-job-result';
+      return slug ? `/all-job-result/${encodeURIComponent(slug)}` : '/all-job-result';
     case 'register':
       return '/registration';
     case 'login':
@@ -220,6 +221,15 @@ export default function App() {
       return 'home';
     }
   });
+  const prevScrollViewRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    try {
+      if ('scrollRestoration' in window.history) {
+        window.history.scrollRestoration = 'manual';
+      }
+    } catch {}
+  }, []);
   const [platformSettings, setPlatformSettings] = useState<PlatformSettings>(DEFAULT_PLATFORM_SETTINGS);
   const [dismissedWelcomePopupKey, setDismissedWelcomePopupKey] = useState<string>('');
   const [hasManualThemeOverride, setHasManualThemeOverride] = useState<boolean>(() => {
@@ -314,6 +324,18 @@ export default function App() {
         return safeDecodeSlug(p.replace(/^\/job-exam-batch\//, '')).replace(/\/$/, '');
       }
       const qp = new URLSearchParams(window.location.search).get('course');
+      if (qp) return qp.trim();
+    } catch {}
+    return '';
+  });
+  const [selectedJobResultSlug, setSelectedJobResultSlug] = useState<string>(() => {
+    try {
+      const p = window.location.pathname;
+      if (p.startsWith('/all-job-result/')) {
+        return safeDecodeSlug(p.replace(/^\/all-job-result\//, '')).replace(/\/$/, '');
+      }
+      const urlParams = new URLSearchParams(window.location.search);
+      const qp = urlParams.get('id') || urlParams.get('resultId');
       if (qp) return qp.trim();
     } catch {}
     return '';
@@ -1254,17 +1276,37 @@ export default function App() {
       setSelectedJobCourseSlug(qp.trim());
     }
 
+    if (location.pathname.startsWith('/all-job-result/')) {
+      const resultSlugFromUrl = safeDecodeSlug(location.pathname.replace(/^\/all-job-result\//, '')).replace(/\/$/, '');
+      setSelectedJobResultSlug(resultSlugFromUrl);
+    } else if (location.pathname === '/all-job-result') {
+      const searchParams = new URLSearchParams(location.search);
+      const qp = searchParams.get('id') || searchParams.get('resultId') || '';
+      setSelectedJobResultSlug(qp.trim());
+    }
+
     setCurrentView((prev) => (prev === matchedView ? prev : matchedView));
   }, [location.pathname, location.search, user, selectedExam, selectedResult, exams, navigate]);
 
   // Automatically scroll to the top or designated section on every page/view or route change
   useEffect(() => {
-    if (location.pathname.startsWith('/study-materials/') || (currentView === 'study-materials' && location.pathname === '/study-materials')) {
-      return;
+    const prevView = prevScrollViewRef.current;
+    const isSameViewNavigation = prevView !== null && prevView === currentView;
+    prevScrollViewRef.current = currentView;
+
+    // Preserve in-page modal scroll only when already inside study-materials, job-exam-batch, or inspecting a specific result slug
+    if (isSameViewNavigation) {
+      if (location.pathname.startsWith('/study-materials/') || currentView === 'study-materials') {
+        return;
+      }
+      if (location.pathname.startsWith('/job-exam-batch/') || currentView === 'job-exam-batch') {
+        return;
+      }
+      if (location.pathname.startsWith('/all-job-result/')) {
+        return;
+      }
     }
-    if (location.pathname.startsWith('/job-exam-batch/') || (currentView === 'job-exam-batch' && location.pathname === '/job-exam-batch')) {
-      return;
-    }
+
     if (currentView === 'live-exam') {
       const timer = setTimeout(() => {
         const el = document.getElementById('featured-exams');
@@ -1304,15 +1346,16 @@ export default function App() {
       return;
     }
 
-    // Otherwise immediately scroll window and document to the top (0, 0)
-    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
-    document.documentElement.scrollTop = 0;
-    document.body.scrollTop = 0;
+    // Otherwise immediately scroll window and document to the top (0, 0) both now and after paint
+    scrollPageToTopInstant();
   }, [currentView, location.pathname]);
 
   // Dynamic SEO metadata synchronization on view/route change
   useEffect(() => {
     if (location.pathname.startsWith('/job-exam-batch/') || (currentView === 'job-exam-batch' && selectedJobCourseSlug)) {
+      return;
+    }
+    if (location.pathname.startsWith('/all-job-result/') || (currentView === 'job-result' && selectedJobResultSlug)) {
       return;
     }
     const seoKey = currentView || location.pathname;
@@ -1326,9 +1369,16 @@ export default function App() {
           }
         : {}),
     });
-  }, [currentView, location.pathname, selectedJobCourseSlug, platformSettings.siteName, platformSettings.seoTitle, platformSettings.seoDescription]);
+  }, [currentView, location.pathname, selectedJobCourseSlug, selectedJobResultSlug, platformSettings.siteName, platformSettings.seoTitle, platformSettings.seoDescription]);
 
   const setView = (nextView: string, customSlug?: string) => {
+    if (
+      document.activeElement instanceof HTMLElement &&
+      document.activeElement.closest('footer')
+    ) {
+      document.activeElement.blur();
+    }
+
     setCurrentView(nextView);
     if (nextView === 'article-detail' && customSlug) {
       setSelectedArticleSlug(customSlug);
@@ -1339,6 +1389,9 @@ export default function App() {
     if (nextView === 'job-exam-batch') {
       setSelectedJobCourseSlug(customSlug || '');
     }
+    if (nextView === 'job-result') {
+      setSelectedJobResultSlug(customSlug || '');
+    }
     const resolvedSlug = nextView === 'article-detail' ? (customSlug || selectedArticleSlug) : customSlug;
     const targetPath = viewToPath(nextView, resolvedSlug);
     if (location.pathname !== targetPath) {
@@ -1346,16 +1399,15 @@ export default function App() {
         const storedRef = localStorage.getItem('pending_referral_code');
         if (storedRef && !location.search.includes('ref=')) {
           navigate(`/registration?ref=${encodeURIComponent(storedRef)}`);
+          scrollPageToTopInstant();
           return;
         }
       }
       navigate(targetPath);
     }
     if (nextView !== 'live-exam' && nextView !== 'job-questionbank') {
-      // Instant scroll to top when changing view
-      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
-      document.documentElement.scrollTop = 0;
-      document.body.scrollTop = 0;
+      // Instant scroll to top when changing view (and post-paint frame)
+      scrollPageToTopInstant();
     }
   };
 
@@ -1445,7 +1497,7 @@ export default function App() {
               setSelectedArticleSlug(slug);
               setCurrentView('article-detail');
               navigate(`/article/${slug}`);
-              window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+              scrollPageToTopInstant();
             }}
             setView={setView}
           />
@@ -1457,12 +1509,12 @@ export default function App() {
             onBack={() => {
               setCurrentView('articles');
               navigate('/articles');
-              window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+              scrollPageToTopInstant();
             }}
             onSelectRelatedArticle={(slug) => {
               setSelectedArticleSlug(slug);
               navigate(`/article/${slug}`);
-              window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+              scrollPageToTopInstant();
             }}
             setView={setView}
           />
@@ -1473,7 +1525,20 @@ export default function App() {
         );
       case 'job-result':
         return (
-          <JobExaminationResultsView setView={setView} />
+          <JobExaminationResultsView
+            setView={setView}
+            initialSelectedId={selectedJobResultSlug}
+            onSelectResultSlug={(slug) => {
+              const nextSlug = slug || '';
+              setSelectedJobResultSlug(nextSlug);
+              const nextPath = nextSlug
+                ? `/all-job-result/${encodeURIComponent(nextSlug)}`
+                : '/all-job-result';
+              if (location.pathname !== nextPath) {
+                navigate(nextPath);
+              }
+            }}
+          />
         );
       case 'job-exam-batch':
         return (
@@ -1780,7 +1845,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 theme-transition flex flex-col justify-between">
+    <div className="min-h-screen w-full overflow-x-clip bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 theme-transition flex flex-col justify-between">
       {/* Subtle Success Celebration Animation on Firestore Submit */}
       <SubmissionSuccessAnimation
         show={showSubmitSuccess}
@@ -1820,7 +1885,7 @@ export default function App() {
       />
 
       {/* Main Container Content */}
-      <main className="flex-grow">
+      <main className="flex-grow min-w-0 w-full">
         {breadcrumbItems.length > 0 && (
           <BreadcrumbNav items={breadcrumbItems} onNavigate={setView} />
         )}
@@ -1882,7 +1947,7 @@ export default function App() {
           if (target.startsWith('/')) {
             navigate(target);
             setCurrentView(pathToView(target));
-            window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+            scrollPageToTopInstant();
           } else {
             setView(target);
           }

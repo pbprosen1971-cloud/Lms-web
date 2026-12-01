@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { scrollPageToTopInstant } from '../lib/scrollUtils';
 import {
   Award,
   Search,
@@ -36,15 +37,22 @@ import {
   normalizeRollNumber,
 } from '../services/jobResultService';
 import { toBengaliDigits, formatBengaliDateTimeSafe } from '../lib/dateUtils';
+import { applySEO } from '../utils/seo';
 
 interface JobExaminationResultsViewProps {
   setView?: (view: string) => void;
   initialSelectedId?: string;
+  onSelectResultSlug?: (slug: string | null) => void;
 }
+
+const getResultShareSlug = (res: JobExamResultSummary): string => {
+  return (res.slug || '').trim() || res.id;
+};
 
 export default function JobExaminationResultsView({
   setView,
   initialSelectedId,
+  onSelectResultSlug,
 }: JobExaminationResultsViewProps) {
   const [results, setResults] = useState<JobExamResultSummary[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -71,31 +79,62 @@ export default function JobExaminationResultsView({
     const unsub = subscribeToPublishedJobResults((list) => {
       setResults(list);
       setIsLoading(false);
-
-      // If initialSelectedId was provided or in URL hash/params
-      if (initialSelectedId && !selectedResult) {
-        const matched = list.find((r) => r.id === initialSelectedId);
-        if (matched) {
-          setSelectedResult(matched);
-        }
-      }
     });
     return () => unsub();
-  }, [initialSelectedId]);
+  }, []);
 
-  // Check URL query parameters on mount for deep linking (e.g. ?resultId=xxx)
+  // Sync deep-link URL param / custom URL slug with selectedResult
   useEffect(() => {
-    try {
-      const urlParams = new URLSearchParams(window.location.search);
-      const resId = urlParams.get('id') || urlParams.get('resultId');
-      if (resId && results.length > 0) {
-        const found = results.find((r) => r.id === resId);
-        if (found) {
-          setSelectedResult(found);
+    if (results.length === 0) return;
+
+    let targetKey = (initialSelectedId || '').trim();
+    if (!targetKey) {
+      try {
+        const pathname = window.location.pathname || '';
+        if (pathname.startsWith('/all-job-result/')) {
+          targetKey = decodeURIComponent(pathname.replace(/^\/all-job-result\//, '')).replace(/\/$/, '').trim();
+        } else {
+          const urlParams = new URLSearchParams(window.location.search);
+          targetKey = (urlParams.get('id') || urlParams.get('resultId') || '').trim();
         }
+      } catch {}
+    }
+
+    if (!targetKey) {
+      if (initialSelectedId === '' && selectedResult) {
+        setSelectedResult(null);
       }
-    } catch {}
-  }, [results]);
+      return;
+    }
+
+    const lowerTarget = targetKey.toLowerCase();
+    const matched = results.find(
+      (r) =>
+        r.id === targetKey ||
+        (r.slug && (r.slug === targetKey || r.slug.toLowerCase() === lowerTarget))
+    );
+    if (matched && selectedResult?.id !== matched.id) {
+      setSelectedResult(matched);
+      setTimeout(() => {
+        document.getElementById('roll-search-section')?.scrollIntoView({ behavior: 'smooth' });
+      }, 100);
+    }
+  }, [results, initialSelectedId]);
+
+  // Dynamic SEO updates when inspecting a specific result slug
+  useEffect(() => {
+    if (selectedResult) {
+      const shareSlug = getResultShareSlug(selectedResult);
+      const postText = selectedResult.postName || selectedResult.notes;
+      applySEO('job-result', {
+        title: `${selectedResult.examTitle} — চাকরি পরীক্ষার ফলাফল | Medha Exam`,
+        description: `${selectedResult.examTitle}${postText ? ` (${postText})` : ''} এর ফলাফল ও উত্তীর্ণ ${toBengaliDigits(selectedResult.totalQualified)} জনের তালিকা থেকে রোল নম্বর দিয়ে ফলাফল যাচাই করুন।`,
+        canonicalPath: `/all-job-result/${encodeURIComponent(shareSlug)}`,
+      });
+    } else {
+      applySEO('job-result');
+    }
+  }, [selectedResult]);
 
   // Latest published result (for top-right Latest Update showcase)
   const latestResult = useMemo(() => {
@@ -125,6 +164,7 @@ export default function JobExaminationResultsView({
     setInputRollNumber('');
     setSearchOutcome(null);
     setSearchError(null);
+    onSelectResultSlug?.(getResultShareSlug(res));
 
     // Scroll to search section smoothly
     setTimeout(() => {
@@ -175,7 +215,8 @@ export default function JobExaminationResultsView({
   // Copy or share current result link
   const handleCopyShareLink = async () => {
     if (!selectedResult) return;
-    const url = `${window.location.origin}/all-job-result?id=${encodeURIComponent(selectedResult.id)}`;
+    const shareSlug = getResultShareSlug(selectedResult);
+    const url = `${window.location.origin}/all-job-result/${encodeURIComponent(shareSlug)}`;
     if (navigator.share) {
       try {
         await navigator.share({
@@ -200,7 +241,8 @@ export default function JobExaminationResultsView({
   // Share individual result card
   const handleShareResultCard = async (e: React.MouseEvent, item: JobExamResultSummary) => {
     e.stopPropagation();
-    const url = `${window.location.origin}/all-job-result?id=${encodeURIComponent(item.id)}`;
+    const shareSlug = getResultShareSlug(item);
+    const url = `${window.location.origin}/all-job-result/${encodeURIComponent(shareSlug)}`;
     if (navigator.share) {
       try {
         await navigator.share({
@@ -235,11 +277,6 @@ export default function JobExaminationResultsView({
           <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
             {/* Left 7 cols: Page Title & Description */}
             <div className="lg:col-span-7 space-y-4">
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-black border border-emerald-400/30 backdrop-blur-md shadow-xs">
-                <Award className="h-4 w-4" />
-                <span>সরকারি চাকরি পরীক্ষা রেজাল্ট পোর্টাল</span>
-              </div>
-
               <h1 className="text-2xl sm:text-4xl lg:text-5xl font-black text-white tracking-tight leading-tight">
                 চাকরি পরীক্ষার ফলাফল
               </h1>
@@ -334,9 +371,35 @@ export default function JobExaminationResultsView({
             className="scroll-mt-6 bg-white dark:bg-slate-900 border-2 border-emerald-500/30 dark:border-emerald-500/40 rounded-3xl p-6 sm:p-8 shadow-xl space-y-6 animate-fadeIn"
           >
             {/* Header of Search Section */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-5 border-b border-slate-100 dark:border-slate-800 gap-4">
+            <div className="pb-5 border-b border-slate-100 dark:border-slate-800 space-y-4">
+              {/* Top Navigation Bar: Back Button (Top-Left) & Share Button (Top-Right) */}
+              <div className="flex items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedResult(null);
+                    onSelectResultSlug?.(null);
+                    scrollPageToTopInstant();
+                  }}
+                  className="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-700 transition-colors flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  <span>সকল ফলাফল</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleCopyShareLink}
+                  className="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition-colors flex items-center gap-1.5 cursor-pointer shrink-0"
+                  title="এই রেজাল্টের লিংক কপি করুন"
+                >
+                  {copiedLink ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
+                  <span>{copiedLink ? 'কপি হয়েছে!' : 'শেয়ার লিংক'}</span>
+                </button>
+              </div>
+
               <div className="space-y-1.5">
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <span className="px-3 py-1 rounded-full text-[11px] font-black bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
                     ফলাফল অনুসন্ধান
                   </span>
@@ -360,27 +423,6 @@ export default function JobExaminationResultsView({
                 <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
                   মোট উত্তীর্ণ হয়েছেন: <strong className="text-emerald-600 dark:text-emerald-400">{toBengaliDigits(selectedResult.totalQualified)} জন</strong>। নিচে আপনার রোল নম্বর দিয়ে ফলাফল চেক করুন।
                 </p>
-              </div>
-
-              <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
-                <button
-                  type="button"
-                  onClick={handleCopyShareLink}
-                  className="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition-colors flex items-center gap-1.5 cursor-pointer"
-                  title="এই রেজাল্টের লিংক কপি করুন"
-                >
-                  {copiedLink ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
-                  <span>{copiedLink ? 'কপি হয়েছে!' : 'শেয়ার লিংক'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setSelectedResult(null)}
-                  className="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition-colors flex items-center gap-1 cursor-pointer"
-                >
-                  <ArrowLeft className="h-4 w-4" />
-                  <span>সকল ফলাফল</span>
-                </button>
               </div>
             </div>
 

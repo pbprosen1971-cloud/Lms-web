@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect, useRef } from 'react';
+import { scrollPageToTopInstant } from '../lib/scrollUtils';
 import { 
   Moon, 
   Sun, 
@@ -115,15 +116,15 @@ export default function Navbar({
 
   const navItems: NavItem[] = [
     { label: 'হোম', view: 'home', path: '/', href: '/', icon: Home },
+    ...(user ? [{ label: 'ড্যাশবোর্ড', view: 'dashboard', path: '/dashboard', href: '/dashboard', icon: LayoutDashboard }] : []),
     { label: 'লাইভ পরিক্ষা', view: 'live-exam', path: '/live-exam', href: '/live-exam', icon: Radio },
-    { label: 'Job এক্সাম ব্যাচ', view: 'job-exam-batch', path: '/job-exam-batch', href: '/job-exam-batch', icon: Briefcase },
+    { label: 'MCQ Exam ব্যাচ', view: 'job-exam-batch', path: '/job-exam-batch', href: '/job-exam-batch', icon: Briefcase },
     { label: 'প্রশ্নব্যাংক', view: 'job-questionbank', path: '/job-questionbank', href: '/job-questionbank', icon: BookOpen },
     { label: 'চাকরি পরীক্ষার ফলাফল', view: 'job-result', path: '/all-job-result', href: '/all-job-result', icon: Award },
     { label: 'স্টাডি ম্যাটেরিয়াল', view: 'study-materials', path: '/study-materials', href: '/study-materials', icon: GraduationCap },
     { label: 'আর্টিকেল', view: 'articles', path: '/articles', href: '/articles', icon: Newspaper },
     { label: 'বয়স ক্যালকুলেটর', view: 'age-calculator', path: '/age-calculator', href: '/age-calculator', icon: Calculator },
     { label: 'রেফারেল', view: 'referral', path: '/referral', href: '/referral', icon: Gift },
-    ...(user ? [{ label: 'ড্যাশবোর্ড', view: 'dashboard', path: '/dashboard', href: '/dashboard', icon: LayoutDashboard }] : []),
     ...(isAdminUser ? [{ label: 'এডমিন প্যানেল', view: 'admin', path: '/admin', href: '/admin', icon: Settings }] : []),
   ];
 
@@ -132,9 +133,7 @@ export default function Navbar({
     setIsOpen(false);
     setIsStudyDropdownOpen(false);
     setIsMobileStudyOpen(false);
-    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
-    document.documentElement.scrollTop = 0;
-    document.body.scrollTop = 0;
+    scrollPageToTopInstant();
   };
 
   const handleCategoryNavClick = (catId: string) => {
@@ -145,29 +144,26 @@ export default function Navbar({
     window.history.pushState({}, '', targetPath);
     window.dispatchEvent(new PopStateEvent('popstate'));
     setView('study-materials');
-    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
-    document.documentElement.scrollTop = 0;
-    document.body.scrollTop = 0;
+    scrollPageToTopInstant();
   };
 
   return (
+    <>
     <nav className="sticky top-0 z-50 w-full bg-white/70 dark:bg-slate-900/70 backdrop-blur-md border-b border-slate-200/50 dark:border-slate-800/50 transition-colors duration-300 print:hidden">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16">
+        <div className="flex items-center justify-between gap-2 h-16">
           {/* Logo Section */}
           <div 
-            className="flex items-center gap-2 cursor-pointer group" 
+            className="flex items-center gap-2 cursor-pointer group shrink-0" 
             onClick={() => {
               setView('home');
-              window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
-              document.documentElement.scrollTop = 0;
-              document.body.scrollTop = 0;
+              scrollPageToTopInstant();
             }}
           >
-            <div className="rounded-xl overflow-hidden shadow-md shadow-[#00a854]/25 group-hover:scale-105 transition-transform duration-200">
+            <div className="rounded-xl overflow-hidden shadow-md shadow-[#00a854]/25 group-hover:scale-105 transition-transform duration-200 shrink-0">
               <MedhaLogo className="h-10 w-10" withBackground />
             </div>
-            <div className="flex flex-col">
+            <div className="flex flex-col whitespace-nowrap">
               <span className="font-bold text-lg text-slate-800 dark:text-white leading-tight tracking-tight group-hover:text-primary transition-colors duration-200">
                 {siteName || 'মেধা এক্সাম'}
               </span>
@@ -178,7 +174,7 @@ export default function Navbar({
           </div>
 
           {/* Desktop Navigation Links - Expanding Capsule Pill Bar */}
-          <div className="hidden md:flex items-center p-1 rounded-full bg-slate-100/90 dark:bg-slate-800/90 backdrop-blur-md border border-slate-200/80 dark:border-slate-700/70 shadow-inner space-x-1">
+          <div className="hidden lg:flex items-center p-1 rounded-full bg-slate-100/90 dark:bg-slate-800/90 backdrop-blur-md border border-slate-200/80 dark:border-slate-700/70 shadow-inner space-x-0.5 xl:space-x-1 min-w-0">
             {navItems.map((item) => {
               const Icon = item.icon;
               const isActive = currentView === item.view;
@@ -243,10 +239,10 @@ export default function Navbar({
                       }}
                       className={`relative flex items-center h-9 rounded-full text-xs font-semibold transition-all duration-300 ease-out cursor-pointer select-none ${
                         isActive
-                          ? 'bg-primary text-white shadow-sm shadow-primary/30 px-3.5 font-bold'
+                          ? 'bg-primary text-white shadow-sm shadow-primary/30 px-2.5 xl:px-3.5 font-bold'
                           : isHovered
-                          ? 'bg-white dark:bg-slate-700/80 text-primary dark:text-emerald-400 shadow-xs px-3'
-                          : 'text-slate-600 dark:text-slate-400 hover:text-primary dark:hover:text-emerald-400 px-2.5'
+                          ? 'bg-white dark:bg-slate-700/80 text-primary dark:text-emerald-400 shadow-xs px-2.5 xl:px-3'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-primary dark:hover:text-emerald-400 px-2 xl:px-2.5'
                       }`}
                       aria-haspopup="true"
                       aria-expanded={isStudyDropdownOpen}
@@ -257,7 +253,7 @@ export default function Navbar({
                       <div
                         className={`overflow-hidden transition-all duration-300 ease-in-out whitespace-nowrap flex items-center ${
                           isExpanded
-                            ? 'max-w-[160px] opacity-100 ml-1.5'
+                            ? 'max-w-[140px] xl:max-w-[160px] opacity-100 ml-1.5'
                             : 'max-w-0 opacity-0 ml-0'
                         }`}
                       >
@@ -328,10 +324,10 @@ export default function Navbar({
                   }}
                   className={`relative flex items-center h-9 rounded-full text-xs font-semibold transition-all duration-300 ease-out cursor-pointer select-none ${
                     isActive
-                      ? 'bg-primary text-white shadow-sm shadow-primary/30 px-3.5 font-bold'
+                      ? 'bg-primary text-white shadow-sm shadow-primary/30 px-2.5 xl:px-3.5 font-bold'
                       : isHovered
-                      ? 'bg-white dark:bg-slate-700/80 text-primary dark:text-emerald-400 shadow-xs px-3'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-primary dark:hover:text-emerald-400 px-2.5'
+                      ? 'bg-white dark:bg-slate-700/80 text-primary dark:text-emerald-400 shadow-xs px-2.5 xl:px-3'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-primary dark:hover:text-emerald-400 px-2 xl:px-2.5'
                   }`}
                   title={item.label}
                   aria-label={item.label}
@@ -340,7 +336,7 @@ export default function Navbar({
                   <div
                     className={`overflow-hidden transition-all duration-300 ease-in-out whitespace-nowrap ${
                       isExpanded
-                        ? 'max-w-[140px] opacity-100 ml-1.5'
+                        ? 'max-w-[125px] xl:max-w-[140px] opacity-100 ml-1.5'
                         : 'max-w-0 opacity-0 ml-0'
                     }`}
                   >
@@ -352,12 +348,12 @@ export default function Navbar({
           </div>
 
           {/* User Controls and Theme Switcher */}
-          <div className="hidden md:flex items-center space-x-3">
+          <div className="hidden lg:flex items-center space-x-2 xl:space-x-3 shrink-0">
             {/* Notification Bell Button */}
             <Tooltip content="নোটিফিকেশন সেন্টার (Notifications)" position="bottom">
               <button
                 onClick={() => setIsNotifModalOpen(true)}
-                className="relative p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 transition-all duration-200 border border-slate-200/80 dark:border-slate-700/80 hover:border-primary/40 shadow-xs active:scale-95 group"
+                className="relative p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 transition-all duration-200 border border-slate-200/80 dark:border-slate-700/80 hover:border-primary/40 shadow-xs active:scale-95 group shrink-0"
                 aria-label="Notifications"
               >
                 <Bell className="h-4 w-4 group-hover:text-primary transition-colors" />
@@ -376,30 +372,30 @@ export default function Navbar({
             >
               <button
                 onClick={toggleDarkMode}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-slate-700 hover:text-primary dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-amber-400 transition-all duration-300 font-semibold text-xs border border-slate-200/80 dark:border-slate-700/80 hover:border-primary/40 shadow-xs active:scale-95 group"
+                className="flex items-center gap-1.5 px-2.5 xl:px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-slate-700 hover:text-primary dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-amber-400 transition-all duration-300 font-semibold text-xs border border-slate-200/80 dark:border-slate-700/80 hover:border-primary/40 shadow-xs active:scale-95 group whitespace-nowrap shrink-0"
                 aria-label="Toggle Theme"
               >
                 {darkMode ? (
                   <>
-                    <Sun className="h-4 w-4 text-amber-500 group-hover:rotate-45 transition-transform duration-300" />
-                    <span className="group-hover:text-primary dark:group-hover:text-amber-300 transition-colors duration-200">ডে মোড</span>
+                    <Sun className="h-4 w-4 text-amber-500 group-hover:rotate-45 transition-transform duration-300 shrink-0" />
+                    <span className="hidden xl:inline group-hover:text-primary dark:group-hover:text-amber-300 transition-colors duration-200">ডে মোড</span>
                   </>
                 ) : (
                   <>
-                    <Moon className="h-4 w-4 text-slate-600 dark:text-slate-300 group-hover:-rotate-12 transition-transform duration-300" />
-                    <span className="group-hover:text-primary transition-colors duration-200">নাইট মোড</span>
+                    <Moon className="h-4 w-4 text-slate-600 dark:text-slate-300 group-hover:-rotate-12 transition-transform duration-300 shrink-0" />
+                    <span className="hidden xl:inline group-hover:text-primary transition-colors duration-200">নাইট মোড</span>
                   </>
                 )}
               </button>
             </Tooltip>
 
             {user ? (
-              <div className="flex items-center space-x-3 border-l border-slate-200 dark:border-slate-800 pl-3">
+              <div className="flex items-center space-x-2 xl:space-x-3 border-l border-slate-200 dark:border-slate-800 pl-2 xl:pl-3 shrink-0">
                 <Tooltip content="ইউজার প্রোফাইল (User Profile)" position="bottom">
                   <button
                     onClick={() => handleNavClick('profile')}
                     aria-label="User Profile"
-                    className={`group flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-primary/40 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all duration-200 ${
+                    className={`group flex items-center gap-2 px-2.5 xl:px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-primary/40 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all duration-200 whitespace-nowrap shrink-0 ${
                       currentView === 'profile' ? 'ring-2 ring-primary bg-primary/5' : ''
                     }`}
                   >
@@ -408,15 +404,15 @@ export default function Navbar({
                         src={user.avatar}
                         alt={user.name}
                         referrerPolicy="no-referrer"
-                        className="w-7 h-7 rounded-full object-cover border border-slate-300 group-hover:border-primary transition-colors duration-200"
+                        className="w-7 h-7 rounded-full object-cover border border-slate-300 group-hover:border-primary transition-colors duration-200 shrink-0"
                       />
                     ) : (
-                      <div className="w-7 h-7 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center border border-slate-300 dark:border-slate-700 text-slate-500 dark:text-slate-400 group-hover:text-primary group-hover:border-primary/50 transition-colors duration-200">
+                      <div className="w-7 h-7 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center border border-slate-300 dark:border-slate-700 text-slate-500 dark:text-slate-400 group-hover:text-primary group-hover:border-primary/50 transition-colors duration-200 shrink-0">
                         <User className="h-4 w-4" />
                       </div>
                     )}
                     <div className="text-left">
-                      <p className="text-xs font-semibold text-slate-800 dark:text-slate-200 group-hover:text-primary dark:group-hover:text-emerald-400 transition-colors duration-200 max-w-[100px] truncate">
+                      <p className="text-xs font-semibold text-slate-800 dark:text-slate-200 group-hover:text-primary dark:group-hover:text-emerald-400 transition-colors duration-200 max-w-[75px] xl:max-w-[100px] truncate">
                         {user.name}
                       </p>
                       <p className="text-[9px] text-slate-400 capitalize">{user.role === 'admin' ? 'এডমিন' : 'শিক্ষার্থী'}</p>
@@ -428,17 +424,17 @@ export default function Navbar({
                   <button
                     onClick={onLogout}
                     aria-label="Log Out"
-                    className="p-2.5 rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100 hover:text-rose-700 dark:bg-rose-950/20 dark:text-rose-400 dark:hover:bg-rose-950/50 transition-all duration-200 hover:scale-105"
+                    className="p-2.5 rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100 hover:text-rose-700 dark:bg-rose-950/20 dark:text-rose-400 dark:hover:bg-rose-950/50 transition-all duration-200 hover:scale-105 shrink-0"
                   >
                     <LogOut className="h-4 w-4" />
                   </button>
                 </Tooltip>
               </div>
             ) : (
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 <button
                   onClick={() => handleNavClick('login')}
-                  className={`px-4 py-2 text-sm font-medium rounded-xl transition-all duration-200 cursor-pointer ${
+                  className={`px-3 xl:px-4 py-2 text-xs xl:text-sm font-medium rounded-xl transition-all duration-200 cursor-pointer whitespace-nowrap ${
                     currentView === 'login'
                       ? 'bg-primary text-white shadow-md shadow-primary/20 scale-[1.02]'
                       : 'glass-btn-secondary text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -448,7 +444,7 @@ export default function Navbar({
                 </button>
                 <button
                   onClick={() => handleNavClick('register')}
-                  className={`px-4 py-2 text-sm font-semibold rounded-xl transition-all duration-200 cursor-pointer ${
+                  className={`px-3 xl:px-4 py-2 text-xs xl:text-sm font-semibold rounded-xl transition-all duration-200 cursor-pointer whitespace-nowrap ${
                     currentView === 'register'
                       ? 'bg-primary text-white shadow-md shadow-primary/20 scale-[1.02]'
                       : 'glass-btn-primary text-white'
@@ -461,7 +457,7 @@ export default function Navbar({
           </div>
 
           {/* Mobile Menu Toggle Button */}
-          <div className="flex md:hidden items-center space-x-2">
+          <div className="flex lg:hidden items-center space-x-2 shrink-0">
             <button
               onClick={() => setIsNotifModalOpen(true)}
               aria-label="Notifications"
@@ -489,11 +485,47 @@ export default function Navbar({
           </div>
         </div>
       </div>
+    </nav>
 
-      {/* Mobile Drawer Navigation Menu */}
+      {/* Mobile Drawer Navigation Menu (Right 3/4 Slide-Over with Blurred Page Backdrop) */}
       {isOpen && (
-        <div className="md:hidden border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-          <div className="px-2 pt-3 pb-3 space-y-1">
+        <div
+          className="fixed inset-0 z-[60] lg:hidden flex justify-end print:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="মোবাইল নেভিগেশন মেনু"
+        >
+          {/* Left-side blurred backdrop over the open page */}
+          <div
+            onClick={() => setIsOpen(false)}
+            className="fixed inset-0 bg-slate-950/35 dark:bg-slate-950/55 backdrop-blur-sm transition-opacity"
+            aria-hidden="true"
+          />
+
+          {/* Right 3/4 width drawer panel */}
+          <div className="relative z-10 w-3/4 sm:max-w-sm h-full bg-white dark:bg-slate-900 border-l border-slate-200/90 dark:border-slate-800 shadow-2xl flex flex-col">
+            {/* Drawer Header */}
+            <div className="flex items-center justify-between px-4 h-16 border-b border-slate-200/80 dark:border-slate-800 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="rounded-lg overflow-hidden shadow-xs shrink-0">
+                  <MedhaLogo className="h-8 w-8" withBackground />
+                </div>
+                <span className="font-bold text-sm text-slate-800 dark:text-white truncate">
+                  {siteName || 'মেধা এক্সাম'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsOpen(false)}
+                aria-label="মেনু বন্ধ করুন"
+                className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer shrink-0"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* Scrollable Drawer Body */}
+            <div className="flex-1 overflow-y-auto overscroll-contain px-2.5 pt-3 pb-6 space-y-1">
             {user ? (
               <div className="pb-3 mb-2 border-b border-slate-200 dark:border-slate-800 px-3 space-y-3">
                 <div
@@ -518,26 +550,12 @@ export default function Navbar({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2">
-                  <button
-                    onClick={() => handleNavClick('profile')}
-                    className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 text-xs font-semibold"
-                  >
-                    <User className="h-3.5 w-3.5" /> প্রোফাইল
-                  </button>
-                  <button
-                    onClick={() => handleNavClick('referral')}
-                    className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-amber-50 text-amber-700 hover:bg-amber-100 dark:bg-amber-950/30 dark:text-amber-300 text-xs font-semibold"
-                  >
-                    রেফারেল
-                  </button>
-                  <button
-                    onClick={onLogout}
-                    className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100 dark:bg-rose-950/20 dark:text-rose-400 text-xs font-semibold"
-                  >
-                    <LogOut className="h-3.5 w-3.5" /> লগ আউট
-                  </button>
-                </div>
+                <button
+                  onClick={() => handleNavClick('profile')}
+                  className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 text-xs font-semibold cursor-pointer"
+                >
+                  <User className="h-3.5 w-3.5" /> প্রোফাইল সম্পাদনা
+                </button>
               </div>
             ) : (
               <div className="pb-3 mb-2 grid grid-cols-2 gap-2 px-2 border-b border-slate-100 dark:border-slate-800">
@@ -657,24 +675,21 @@ export default function Navbar({
               );
             })}
 
-            {/* Mobile Theme Toggle */}
-            <div className="pt-2 pb-1 px-1">
-              <button
-                onClick={toggleDarkMode}
-                className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-amber-400 font-bold text-xs border border-slate-200 dark:border-slate-700 transition-all"
-              >
-                {darkMode ? (
-                  <>
-                    <Sun className="h-4 w-4 text-amber-500" />
-                    <span>ডে মোডে সুইচ করুন</span>
-                  </>
-                ) : (
-                  <>
-                    <Moon className="h-4 w-4 text-slate-600 dark:text-slate-300" />
-                    <span>নাইট মোডে সুইচ করুন</span>
-                  </>
-                )}
-              </button>
+            {/* Mobile Log Out Button */}
+            {user && (
+              <div className="pt-2 pb-1 px-1">
+                <button
+                  onClick={() => {
+                    setIsOpen(false);
+                    onLogout();
+                  }}
+                  className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100 dark:bg-rose-950/30 dark:text-rose-400 dark:hover:bg-rose-950/50 font-bold text-xs border border-rose-200/80 dark:border-rose-900/50 transition-all cursor-pointer"
+                >
+                  <LogOut className="h-4 w-4" />
+                  <span>লগ আউট</span>
+                </button>
+              </div>
+            )}
             </div>
           </div>
         </div>
@@ -687,6 +702,6 @@ export default function Navbar({
         currentUser={user}
         onNavigate={setView}
       />
-    </nav>
+    </>
   );
 }

@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect, useMemo } from 'react';
+import { scrollPageToTopInstant } from '../lib/scrollUtils';
 import { Award, CheckCircle, CheckCircle2, XCircle, HelpCircle, Download, FileText, ChevronRight, RefreshCw, Trophy, Calendar, Sparkles, Share2, Copy, Check, Filter, Image as ImageIcon } from 'lucide-react';
 import { ExamResult, Question, Exam } from '../types';
 import { formatSafeDisplay } from '../lib/dateUtils';
@@ -20,6 +21,10 @@ interface ResultViewProps {
 }
 
 export default function ResultView({ result, setView, user, exams }: ResultViewProps) {
+  useEffect(() => {
+    scrollPageToTopInstant();
+  }, [result.id]);
+
   const [copied, setCopied] = useState(false);
   const [reviewFilter, setReviewFilter] = useState<'all' | 'correct' | 'wrong' | 'unanswered'>('all');
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);

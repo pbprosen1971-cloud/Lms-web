@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
+import { scrollPageToTopInstant } from '../lib/scrollUtils';
 import {
   Calendar,
   Clock,
@@ -113,7 +114,7 @@ export default function ArticleDetailView({
       setRelatedArticles(others);
     });
 
-    window.scrollTo({ top: 0, behavior: 'instant' });
+    scrollPageToTopInstant();
 
     return () => {
       isMounted = false;
@@ -193,7 +194,6 @@ export default function ArticleDetailView({
               type="button"
               onClick={() => {
                 if (setView) setView('home');
-                window.history.pushState({}, '', '/');
               }}
               className="hover:text-primary transition-colors cursor-pointer shrink-0"
             >

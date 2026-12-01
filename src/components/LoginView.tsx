@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { scrollPageToTopInstant } from '../lib/scrollUtils';
 import { Mail, Lock, User, GraduationCap, ShieldAlert, ArrowRight, Chrome, ArrowLeft, KeyRound, Eye, EyeOff, Sparkles, X, CheckCircle2, ShieldCheck, RefreshCw, LogIn, UserPlus, Gift, Check } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { UserProfile } from '../types';
@@ -40,10 +41,19 @@ interface LoginViewProps {
 
 export default function LoginView({ onLoginSuccess, setView, initialIsRegistering = false }: LoginViewProps) {
   const [isRegistering, setIsRegistering] = useState(initialIsRegistering);
+  const isFirstAuthModeRenderRef = useRef(true);
 
   useEffect(() => {
     setIsRegistering(initialIsRegistering);
   }, [initialIsRegistering]);
+
+  useEffect(() => {
+    if (isFirstAuthModeRenderRef.current) {
+      isFirstAuthModeRenderRef.current = false;
+      return;
+    }
+    scrollPageToTopInstant();
+  }, [isRegistering]);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);

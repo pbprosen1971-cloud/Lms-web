@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { scrollPageToTopInstant } from '../lib/scrollUtils';
 import { Clock, ShieldAlert, ChevronLeft, ChevronRight, CheckCircle, HelpCircle, Eye, CornerDownRight } from 'lucide-react';
 import { Exam, ExamResult, Question } from '../types';
 import { subscribeToQuestionsByExamId, recordWrongQuestions } from '../services/firestoreService';
@@ -23,8 +24,9 @@ export default function ExamView({ exam, user, onExamSubmit, setView }: ExamView
   const [firestoreQuestions, setFirestoreQuestions] = useState<Question[]>([]);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
 
-  // Subscribe to live Firestore questions associated with this examId
+  // Scroll to top on exam mount/change and subscribe to live Firestore questions
   useEffect(() => {
+    scrollPageToTopInstant();
     const unsub = subscribeToQuestionsByExamId(exam.id, (qList) => {
       setFirestoreQuestions(qList);
     });

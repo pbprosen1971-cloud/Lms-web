@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { scrollPageToTopInstant } from '../lib/scrollUtils';
 import {
   XCircle,
   CheckCircle2,
@@ -65,6 +66,15 @@ export default function WrongQuestionView({ user, setView, onExamSubmit }: Wrong
   } | null>(null);
 
   const examTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const isFirstWrongModeRenderRef = useRef(true);
+
+  useEffect(() => {
+    if (isFirstWrongModeRenderRef.current) {
+      isFirstWrongModeRenderRef.current = false;
+      return;
+    }
+    scrollPageToTopInstant();
+  }, [mode, practiceIdx, examIdx]);
 
   // Subscribe to user's wrong questions in Firestore
   useEffect(() => {

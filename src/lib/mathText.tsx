@@ -13,8 +13,13 @@ export function isMathSubject(subject?: string): boolean {
   return (
     s === 'গণিত' ||
     s === 'গনিত' ||
+    s === 'সাধারণ গণিত' ||
+    s === 'উচ্চতর গণিত' ||
+    s === 'গাণিতিক যুক্তি' ||
     lower === 'math' ||
-    lower === 'mathematics'
+    lower === 'mathematics' ||
+    lower === 'general math' ||
+    lower === 'higher math'
   );
 }
 

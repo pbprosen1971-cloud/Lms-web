@@ -160,7 +160,6 @@ export default function ArticlesView({ onSelectArticle, setView }: ArticlesViewP
             type="button"
             onClick={() => {
               if (setView) setView('home');
-              window.history.pushState({}, '', '/');
             }}
             className="hover:text-primary transition-colors cursor-pointer"
           >

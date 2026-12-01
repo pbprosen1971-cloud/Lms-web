@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect, useMemo } from 'react';
+import { scrollPageToTopInstant } from '../lib/scrollUtils';
 import {
   BookOpen,
   Search,
@@ -175,9 +176,7 @@ export default function StudyMaterialsView({
 
   // Realtime subscription to published materials
   useEffect(() => {
-    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
-    document.documentElement.scrollTop = 0;
-    document.body.scrollTop = 0;
+    scrollPageToTopInstant();
     setLoading(true);
     const unsub = subscribeToStudyMaterials((data) => {
       setMaterials(data && data.length > 0 ? data : DEFAULT_STUDY_MATERIALS);
