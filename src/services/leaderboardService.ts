@@ -6,6 +6,7 @@
 import { Exam, ExamResult, MeritLeaderboardEntry, UserProfile } from '../types';
 import { MOCK_LEADERBOARD } from '../data';
 import { toBengaliDigits } from '../lib/dateUtils';
+import { matchesExamId } from '../lib/examIdUtils';
 
 // Fallback diverse avatar list for mock/real students lacking photos
 export const DEFAULT_LEADERBOARD_AVATARS = [
@@ -165,7 +166,7 @@ export function isEligibleLiveExamResult(r: ExamResult, exams: Exam[]): boolean 
   if (exams && exams.length > 0) {
     const matchingExam = exams.find(
       (e) =>
-        e.id === r.examId ||
+        matchesExamId(e.id, r.examId) ||
         (e.title && r.examTitle && e.title.trim().toLowerCase() === titleLower)
     );
 
@@ -178,8 +179,8 @@ export function isEligibleLiveExamResult(r: ExamResult, exams: Exam[]): boolean 
     }
   }
 
-  // 4. Default: Standard exam IDs in Medha are 'exam-1', 'exam-2', or numeric hashes
-  return idLower.startsWith('exam-') || idLower.startsWith('live-');
+  // 4. Default: Standard exam IDs in Medha are numeric IDs or legacy 'exam-' / 'live-'
+  return /^\d+$/.test(idLower) || idLower.startsWith('exam-') || idLower.startsWith('live-');
 }
 
 export interface CalculateLeaderboardOptions {

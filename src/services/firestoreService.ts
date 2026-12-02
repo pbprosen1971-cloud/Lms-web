@@ -20,7 +20,7 @@ import {
   writeBatch,
   runTransaction
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
 import {
   safeTimestampToString,
   safeDateOnlyString,
@@ -44,6 +44,11 @@ import {
 } from '../types';
 import { INITIAL_EXAMS, INITIAL_MINISTRY_BANKS } from '../data';
 import { detectQuestionSubject } from '../lib/subjectClassifier';
+import {
+  generateNumericExamId,
+  normalizeNumericExamId,
+  isPrefixedNumericExamId,
+} from '../lib/examIdUtils';
 
 /**
  * Recursively removes all `undefined` values from an object, array, or nested structure.
@@ -327,7 +332,7 @@ export async function saveUpcomingExamScheduleToFirestore(
   },
   adminUid: string = 'admin'
 ): Promise<UpcomingExamDoc> {
-  const targetExamId = examData.examId || examData.id || `upcoming-exam-${Date.now()}`;
+  const targetExamId = examData.examId || examData.id || generateNumericExamId();
   const examRef = doc(db, 'exam', targetExamId);
 
   // Check if doc already exists to preserve createdAt
@@ -2408,7 +2413,7 @@ export async function saveUpcomingExamSettings(settings: UpcomingExamSettings, u
   const examDate = (settings.examDate && typeof settings.examDate === 'string' && settings.examDate.trim() !== 'নির্ধারিত নেই') 
     ? settings.examDate.trim() 
     : startDate;
-  const examId = settings.examId || settings.id || `upcoming-exam-${Date.now()}`;
+  const examId = settings.examId || settings.id || generateNumericExamId();
 
   const currentItem: UpcomingExamSettings = {
     id: examId,
@@ -3585,4 +3590,293 @@ export function subscribeToUserWrongQuestions(
     console.warn("Error subscribing to wrong questions:", err);
     callback([]);
   });
+}
+
+/**
+ * Migrates legacy prefixed exam IDs (e.g. "upcoming-exam-1791981899545", "exam-created-...")
+ * to clean purely-numeric IDs ("1791981899545") across Firestore collections:
+ * /Exam (and /questions subcollection), /exam (and /questions subcollection),
+ * /exams, /questions, /results, and /siteSettings/upcomingExam*.
+ * Runs strictly under verified Admin session to satisfy Firestore Security Rules.
+ */
+export async function migratePrefixedExamIdsInFirestore(): Promise<{
+  migratedCount: number;
+  mappings: Array<{ oldId: string; newId: string }>;
+}> {
+  const currentUser = auth.currentUser;
+  const email = (currentUser?.email || '').toLowerCase().trim();
+  if (!currentUser || email !== 'pbprosen1971@gmail.com' || !currentUser.emailVerified) {
+    return { migratedCount: 0, mappings: [] };
+  }
+
+  try {
+    const deletionRegistry = await getDeletionRegistry();
+    const deletedSet = new Set<string>(
+      deletionRegistry.deletedExamIds.map((id) => String(id).trim().toLowerCase())
+    );
+    try {
+      const localDeleted = JSON.parse(localStorage.getItem('deleted_exam_ids') || '[]');
+      if (Array.isArray(localDeleted)) {
+        localDeleted.forEach((id: string) => {
+          if (id) deletedSet.add(String(id).trim().toLowerCase());
+        });
+      }
+    } catch {}
+
+    const [capSnap, examSnap, legacySnap] = await Promise.all([
+      getDocs(collection(db, 'Exam')),
+      getDocs(collection(db, 'exam')),
+      getDocs(collection(db, 'exams')),
+    ]);
+
+    const existingTitlesById = new Map<string, string>();
+    const prefixedCandidates = new Map<string, string>();
+
+    const inspectSnap = (snap: any) => {
+      snap.forEach((docSnap: any) => {
+        const docId = docSnap.id;
+        const data = docSnap.data() || {};
+        const title = String(data.title || '').trim();
+        existingTitlesById.set(docId, title);
+        if (
+          isPrefixedNumericExamId(docId) &&
+          !deletedSet.has(docId.toLowerCase()) &&
+          (!title || !deletedSet.has(title.toLowerCase()))
+        ) {
+          prefixedCandidates.set(docId, title);
+        }
+      });
+    };
+
+    inspectSnap(capSnap);
+    inspectSnap(examSnap);
+    inspectSnap(legacySnap);
+
+    const migrationMap = new Map<string, string>();
+    const reservedNumericIds = new Set<string>(
+      Array.from(existingTitlesById.keys()).filter((id) => /^\d+$/.test(id))
+    );
+
+    prefixedCandidates.forEach((oldTitle, oldId) => {
+      let newId = normalizeNumericExamId(oldId);
+      const existingTitleAtNewId = existingTitlesById.get(newId);
+      const isDifferentExamCollision =
+        reservedNumericIds.has(newId) &&
+        Boolean(existingTitleAtNewId && oldTitle) &&
+        existingTitleAtNewId.toLowerCase() !== oldTitle.toLowerCase();
+
+      if (!newId || !/^\d+$/.test(newId) || isDifferentExamCollision) {
+        newId = generateNumericExamId();
+      }
+      reservedNumericIds.add(newId);
+      existingTitlesById.set(newId, oldTitle || existingTitleAtNewId || '');
+      migrationMap.set(oldId, newId);
+    });
+
+    const mappings: Array<{ oldId: string; newId: string }> = [];
+
+    for (const [oldId, newId] of migrationMap.entries()) {
+      // 1. Copy subcollection /Exam/{oldId}/questions -> /Exam/{newId}/questions
+      try {
+        const oldSubQ = await getDocs(collection(db, 'Exam', oldId, 'questions'));
+        for (const qDoc of oldSubQ.docs) {
+          const qData = qDoc.data();
+          await setDoc(
+            doc(db, 'Exam', newId, 'questions', qDoc.id),
+            removeUndefinedFields({ ...qData, examId: newId }),
+            { merge: true }
+          );
+        }
+        for (const qDoc of oldSubQ.docs) {
+          await deleteDoc(qDoc.ref);
+        }
+      } catch (e) {
+        console.warn(`Migration warning for /Exam/${oldId}/questions:`, e);
+      }
+
+      // 2. Copy subcollection /exam/{oldId}/questions -> /exam/{newId}/questions (and /Exam/{newId}/questions)
+      try {
+        const oldLowerSubQ = await getDocs(collection(db, 'exam', oldId, 'questions'));
+        for (const qDoc of oldLowerSubQ.docs) {
+          const qData = qDoc.data();
+          const updatedQ = removeUndefinedFields({ ...qData, examId: newId });
+          await setDoc(doc(db, 'exam', newId, 'questions', qDoc.id), updatedQ, { merge: true });
+          await setDoc(doc(db, 'Exam', newId, 'questions', qDoc.id), updatedQ, { merge: true });
+        }
+        for (const qDoc of oldLowerSubQ.docs) {
+          await deleteDoc(qDoc.ref);
+        }
+      } catch (e) {
+        console.warn(`Migration warning for /exam/${oldId}/questions:`, e);
+      }
+
+      // 3. Copy & delete parent docs across /Exam, /exam, /exams
+      const collectionsToMove = ['Exam', 'exam', 'exams'] as const;
+      for (const colName of collectionsToMove) {
+        try {
+          const oldRef = doc(db, colName, oldId);
+          const oldSnap = await getDoc(oldRef);
+          if (oldSnap.exists()) {
+            const data = oldSnap.data();
+            const nextPayload = removeUndefinedFields({
+              ...data,
+              id: newId,
+              examId: newId,
+              updatedAt: serverTimestamp(),
+            });
+            await setDoc(doc(db, colName, newId), nextPayload, { merge: true });
+            await deleteDoc(oldRef);
+          }
+        } catch (e) {
+          console.warn(`Migration warning for ${colName}/${oldId}:`, e);
+        }
+      }
+
+      // 4. Update legacy /questions docs referencing oldId
+      try {
+        const legacyQSnap = await getDocs(
+          query(collection(db, 'questions'), where('examId', '==', oldId))
+        );
+        for (const qDoc of legacyQSnap.docs) {
+          await updateDoc(qDoc.ref, { examId: newId });
+        }
+      } catch (e) {}
+
+      // 5. Update /results docs referencing oldId
+      try {
+        const resSnap = await getDocs(
+          query(collection(db, 'results'), where('examId', '==', oldId))
+        );
+        for (const rDoc of resSnap.docs) {
+          await updateDoc(rDoc.ref, { examId: newId });
+        }
+      } catch (e) {}
+
+      // 6. Migrate individual /siteSettings/upcomingExam_{oldId}
+      try {
+        const oldSiteRef = doc(db, 'siteSettings', `upcomingExam_${oldId}`);
+        const oldSiteSnap = await getDoc(oldSiteRef);
+        if (oldSiteSnap.exists()) {
+          const sData = oldSiteSnap.data();
+          await setDoc(
+            doc(db, 'siteSettings', `upcomingExam_${newId}`),
+            removeUndefinedFields({
+              ...sData,
+              id: newId,
+              examId: newId,
+              updatedAt: serverTimestamp(),
+            }),
+            { merge: true }
+          );
+          await deleteDoc(oldSiteRef);
+        }
+      } catch (e) {}
+
+      mappings.push({ oldId, newId });
+    }
+
+    // 7. Normalize /siteSettings/upcomingExam root & items array + orphaned upcomingExam_* docs
+    let siteSettingsChanged = false;
+    try {
+      const mainSiteRef = doc(db, 'siteSettings', 'upcomingExam');
+      const mainSiteSnap = await getDoc(mainSiteRef);
+      if (mainSiteSnap.exists()) {
+        const data = mainSiteSnap.data();
+        const updates: Record<string, any> = {};
+
+        const resolveMapped = (raw?: string): string => {
+          const str = String(raw || '').trim();
+          if (!str) return str;
+          if (migrationMap.has(str)) return migrationMap.get(str)!;
+          if (isPrefixedNumericExamId(str)) return normalizeNumericExamId(str);
+          return str;
+        };
+
+        if (typeof data.examId === 'string' && isPrefixedNumericExamId(data.examId)) {
+          updates.examId = resolveMapped(data.examId);
+          siteSettingsChanged = true;
+        }
+        if (typeof data.id === 'string' && isPrefixedNumericExamId(data.id)) {
+          updates.id = resolveMapped(data.id);
+          siteSettingsChanged = true;
+        }
+        if (Array.isArray(data.items)) {
+          let itemsModified = false;
+          const nextItems = data.items.map((it: any) => {
+            if (!it) return it;
+            const nextId = resolveMapped(it.id);
+            const nextExamId = resolveMapped(it.examId || it.id);
+            if (nextId !== it.id || nextExamId !== it.examId) {
+              itemsModified = true;
+              return { ...it, id: nextId || nextExamId, examId: nextExamId || nextId };
+            }
+            return it;
+          });
+          if (itemsModified) {
+            updates.items = nextItems;
+            siteSettingsChanged = true;
+          }
+        }
+
+        if (siteSettingsChanged) {
+          await setDoc(mainSiteRef, { ...updates, updatedAt: serverTimestamp() }, { merge: true });
+        }
+      }
+
+      const siteSnap = await getDocs(collection(db, 'siteSettings'));
+      for (const sDoc of siteSnap.docs) {
+        if (sDoc.id.startsWith('upcomingExam_')) {
+          const suffix = sDoc.id.slice('upcomingExam_'.length);
+          if (isPrefixedNumericExamId(suffix)) {
+            const newSuffix = migrationMap.get(suffix) || normalizeNumericExamId(suffix);
+            const sData = sDoc.data();
+            await setDoc(
+              doc(db, 'siteSettings', `upcomingExam_${newSuffix}`),
+              removeUndefinedFields({ ...sData, id: newSuffix, examId: newSuffix, updatedAt: serverTimestamp() }),
+              { merge: true }
+            );
+            await deleteDoc(sDoc.ref);
+            siteSettingsChanged = true;
+          }
+        }
+      }
+    } catch (e) {
+      console.warn('Migration warning for siteSettings:', e);
+    }
+
+    // 8. Also clean up any remaining /results or /questions still carrying prefixed examIds
+    try {
+      const allResults = await getDocs(collection(db, 'results'));
+      for (const rDoc of allResults.docs) {
+        const rExamId = String(rDoc.data()?.examId || '').trim();
+        if (isPrefixedNumericExamId(rExamId)) {
+          const nextId = migrationMap.get(rExamId) || normalizeNumericExamId(rExamId);
+          await updateDoc(rDoc.ref, { examId: nextId });
+        }
+      }
+    } catch (e) {}
+
+    try {
+      const allQuestions = await getDocs(collection(db, 'questions'));
+      for (const qDoc of allQuestions.docs) {
+        const qExamId = String(qDoc.data()?.examId || '').trim();
+        if (isPrefixedNumericExamId(qExamId)) {
+          const nextId = migrationMap.get(qExamId) || normalizeNumericExamId(qExamId);
+          await updateDoc(qDoc.ref, { examId: nextId });
+        }
+      }
+    } catch (e) {}
+
+    if (mappings.length > 0 || siteSettingsChanged) {
+      try {
+        localStorage.removeItem('cached_medha_exams');
+        localStorage.removeItem('cached_upcoming_exam_settings');
+      } catch {}
+    }
+
+    return { migratedCount: mappings.length, mappings };
+  } catch (err) {
+    console.warn('Failed to migrate prefixed exam IDs in Firestore:', err);
+    return { migratedCount: 0, mappings: [] };
+  }
 }

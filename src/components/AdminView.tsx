@@ -99,6 +99,7 @@ import {
   deleteUpcomingExamFromSiteSettings,
   updateExamArchiveStatus,
 } from '../services/firestoreService';
+import { generateNumericExamId } from '../lib/examIdUtils';
 import {
   readAndValidateQuestionsFromSheet,
   getSavedSpreadsheetId,
@@ -120,6 +121,7 @@ import AdminJobResultManagement from './AdminJobResultManagement';
 import AdminArticleManagement from './AdminArticleManagement';
 import AdminJobExamBatchManager from './AdminJobExamBatchManager';
 import AdminPlatformSettingsTab from './AdminPlatformSettingsTab';
+import { isMathSubject, MathRichText } from '../lib/mathText';
 
 const formatBanglaDateTime = (dateTimeStr: string) => {
   if (!dateTimeStr) return '';
@@ -981,7 +983,7 @@ export default function AdminView({
   }, [upcomingExamSettings, exams, locallyDeletedUpcomingIds]);
 
   const handleStartAddNewUpcoming = () => {
-    setSettingExamId(`upcoming-exam-${Date.now()}`);
+    setSettingExamId(generateNumericExamId());
     setSettingTitle('');
     setSettingDesc('');
     setSettingSubject('BCS');
@@ -1132,7 +1134,7 @@ export default function AdminView({
   };
 
   const handleMakeUpcomingExamLive = async (item: any) => {
-    const targetExamId = item.examId || item.id || `upcoming-exam-${Date.now()}`;
+    const targetExamId = item.examId || item.id || generateNumericExamId();
     const existingExam = exams.find(e => e.id === targetExamId || (e.title && e.title.trim().toLowerCase() === item.title.trim().toLowerCase()));
     const qList = item.questions || existingExam?.questions || [];
     const nowIso = new Date().toISOString();
@@ -1233,8 +1235,8 @@ export default function AdminView({
 
     setSettingSaving(true);
     try {
-      // 1. Determine or generate Exam ID
-      const targetExamId = settingExamId || `upcoming-exam-${Date.now()}`;
+      // 1. Determine or generate numeric Exam ID
+      const targetExamId = settingExamId || generateNumericExamId();
       const existingExam = exams.find(ex => ex.id === targetExamId);
 
       const rawStart = settingStartTime ? settingStartTime.trim() : '';
@@ -1379,7 +1381,7 @@ export default function AdminView({
     setUpcomingSuccessMsg('');
 
     try {
-      const targetExamId = editingUpcomingExamId || `upcoming-exam-${Date.now()}`;
+      const targetExamId = editingUpcomingExamId || generateNumericExamId();
       const existingExam = exams.find(e => e.id === targetExamId);
 
       const rawStart = upcomingStartTime ? upcomingStartTime.trim() : '';
@@ -2267,7 +2269,7 @@ export default function AdminView({
     }));
 
     const createdExam: Exam = {
-      id: `exam-created-${Date.now()}`,
+      id: generateNumericExamId(),
       title: newTitle,
       subject: newSubject,
       durationMinutes: Number(newDuration),
@@ -4290,8 +4292,8 @@ export default function AdminView({
                   </div>
 
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-                    {/* Add New Question Form (Left: 5 cols) */}
-                    <div className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 space-y-4 shadow-sm">
+                    {/* Add New Question Form (Left: 5 cols, or Full Width 12 cols when CSV Import is active) */}
+                    <div className={`${showCsvQuestionImport ? 'lg:col-span-12' : 'lg:col-span-5'} bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 sm:p-6 space-y-4 shadow-sm min-w-0`}>
                       <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 flex-wrap gap-2">
                         <h4 className="font-extrabold text-sm text-slate-900 dark:text-white flex items-center gap-1.5">
                           <PlusCircle className="h-4 w-4 text-emerald-600" />
@@ -4453,8 +4455,8 @@ export default function AdminView({
                       )}
                     </div>
 
-                    {/* Question List View (Right: 7 cols) */}
-                    <div className="lg:col-span-7 space-y-4">
+                    {/* Question List View (Right: 7 cols, or Full Width below CSV Import) */}
+                    <div className={`${showCsvQuestionImport ? 'lg:col-span-12' : 'lg:col-span-7'} space-y-4 min-w-0`}>
                       <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
                         <div className="space-y-0.5">
                           <h4 className="font-extrabold text-sm text-slate-900 dark:text-white flex items-center gap-2">
@@ -4537,52 +4539,75 @@ export default function AdminView({
                               </button>
 
                               <div className="space-y-2.5 pr-8">
-                                <div className="flex items-center gap-2 flex-wrap">
-                                  <span className="text-[10px] font-extrabold text-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 dark:text-emerald-400 px-2 py-0.5 rounded-md border border-emerald-200/60 dark:border-emerald-900/40">
-                                    প্রশ্ন #{idx + 1}
-                                  </span>
-                                  <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md">
-                                    {q.subject || selectedUpcomingExamForQuestions.subject || 'সাধারণ'}
-                                  </span>
-                                </div>
-
-                                <p className="font-extrabold text-xs text-slate-900 dark:text-white leading-relaxed">
-                                  {q.text}
-                                </p>
-
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
-                                  {q.options.map((opt, oIdx) => {
-                                    const isCorrect = q.correctAnswer === oIdx;
-                                    return (
-                                      <div
-                                        key={oIdx}
-                                        className={`p-2.5 rounded-xl border flex items-center gap-2 ${
-                                          isCorrect
-                                            ? 'bg-emerald-50 border-emerald-300 text-emerald-900 dark:bg-emerald-950/30 dark:border-emerald-800 dark:text-emerald-300 font-bold'
-                                            : 'bg-slate-50 dark:bg-slate-950 border-slate-200/60 dark:border-slate-800 text-slate-700 dark:text-slate-300'
-                                        }`}
-                                      >
-                                        <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-extrabold shrink-0 ${
-                                          isCorrect
-                                            ? 'bg-emerald-600 text-white'
-                                            : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
-                                        }`}>
-                                          {oIdx === 0 ? 'ক' : oIdx === 1 ? 'খ' : oIdx === 2 ? 'গ' : 'ঘ'}
+                                {(() => {
+                                  const qIsMath = isMathSubject(
+                                    q.subject || selectedUpcomingExamForQuestions.subject
+                                  );
+                                  return (
+                                    <>
+                                      <div className="flex items-center gap-2 flex-wrap">
+                                        <span className="text-[10px] font-extrabold text-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 dark:text-emerald-400 px-2 py-0.5 rounded-md border border-emerald-200/60 dark:border-emerald-900/40">
+                                          প্রশ্ন #{idx + 1}
                                         </span>
-                                        <span className="break-words flex-1">{opt}</span>
-                                        {isCorrect && (
-                                          <Check className="h-3.5 w-3.5 text-emerald-600 ml-auto shrink-0" />
-                                        )}
+                                        <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md">
+                                          {q.subject || selectedUpcomingExamForQuestions.subject || 'সাধারণ'}
+                                        </span>
                                       </div>
-                                    );
-                                  })}
-                                </div>
 
-                                {q.explanation && (
-                                  <div className="mt-2 p-2.5 bg-slate-50 dark:bg-slate-950 rounded-xl text-[11px] text-slate-600 dark:text-slate-400 border border-slate-100 dark:border-slate-900">
-                                    <strong className="text-slate-800 dark:text-slate-200">সমাধান / ব্যাখ্যা:</strong> {q.explanation}
-                                  </div>
-                                )}
+                                      {qIsMath ? (
+                                        <MathRichText
+                                          text={q.text}
+                                          className="font-extrabold text-xs text-slate-900 dark:text-white leading-relaxed"
+                                        />
+                                      ) : (
+                                        <p className="font-extrabold text-xs text-slate-900 dark:text-white leading-relaxed">
+                                          {q.text}
+                                        </p>
+                                      )}
+
+                                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                                        {q.options.map((opt, oIdx) => {
+                                          const isCorrect = q.correctAnswer === oIdx;
+                                          return (
+                                            <div
+                                              key={oIdx}
+                                              className={`p-2.5 rounded-xl border flex items-center gap-2 ${
+                                                isCorrect
+                                                  ? 'bg-emerald-50 border-emerald-300 text-emerald-900 dark:bg-emerald-950/30 dark:border-emerald-800 dark:text-emerald-300 font-bold'
+                                                  : 'bg-slate-50 dark:bg-slate-950 border-slate-200/60 dark:border-slate-800 text-slate-700 dark:text-slate-300'
+                                              }`}
+                                            >
+                                              <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-extrabold shrink-0 ${
+                                                isCorrect
+                                                  ? 'bg-emerald-600 text-white'
+                                                  : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                                              }`}>
+                                                {oIdx === 0 ? 'ক' : oIdx === 1 ? 'খ' : oIdx === 2 ? 'গ' : 'ঘ'}
+                                              </span>
+                                              <span className="break-words flex-1">
+                                                {qIsMath ? <MathRichText text={opt} inline /> : opt}
+                                              </span>
+                                              {isCorrect && (
+                                                <Check className="h-3.5 w-3.5 text-emerald-600 ml-auto shrink-0" />
+                                              )}
+                                            </div>
+                                          );
+                                        })}
+                                      </div>
+
+                                      {q.explanation && (
+                                        <div className="mt-2 p-2.5 bg-slate-50 dark:bg-slate-950 rounded-xl text-[11px] text-slate-600 dark:text-slate-400 border border-slate-100 dark:border-slate-900">
+                                          <strong className="text-slate-800 dark:text-slate-200">সমাধান / ব্যাখ্যা:</strong>{' '}
+                                          {qIsMath ? (
+                                            <MathRichText text={q.explanation} className="mt-1 leading-relaxed" />
+                                          ) : (
+                                            q.explanation
+                                          )}
+                                        </div>
+                                      )}
+                                    </>
+                                  );
+                                })()}
                               </div>
                             </div>
                           ))}

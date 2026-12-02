@@ -66,7 +66,9 @@ import {
   KNOWN_PURGED_EXAM_IDS,
   KNOWN_PURGED_MINISTRY_IDS,
   subscribeToDeletionRegistry,
+  migratePrefixedExamIdsInFirestore,
 } from './services/firestoreService';
+import { matchesExamId } from './lib/examIdUtils';
 import { isScheduledLiveTimeReached } from './lib/dateUtils';
 import {
   syncResultToGoogleSheets,
@@ -344,6 +346,7 @@ export default function App() {
   // Subtle Success Animation on Firestore Submission
   const [showSubmitSuccess, setShowSubmitSuccess] = useState<boolean>(false);
   const [submittedExamTitle, setSubmittedExamTitle] = useState<string>('');
+  const hasMigratedExamIdsRef = useRef<boolean>(false);
 
   // Subscribe to Firebase Auth State Changes and real-time user document listener
   useEffect(() => {
@@ -357,6 +360,10 @@ export default function App() {
 
       if (firebaseUser) {
         const isAdminEmail = isAdminEmailAddress(firebaseUser.email);
+        if (isAdminEmail && firebaseUser.emailVerified && !hasMigratedExamIdsRef.current) {
+          hasMigratedExamIdsRef.current = true;
+          migratePrefixedExamIdsInFirestore().catch(() => {});
+        }
 
         // Enforce Firebase Auth Email Verification for all password accounts
         const isPasswordProvider = firebaseUser.providerData.some(p => p.providerId === 'password');
@@ -1029,12 +1036,12 @@ export default function App() {
 
   const handleDeleteExam = async (examId: string, examTitle?: string) => {
     const cleanTitle = (examTitle || '').trim().toLowerCase();
-    setExams(prev => prev.filter(e => e.id !== examId && (!cleanTitle || e.title.trim().toLowerCase() !== cleanTitle)));
+    setExams(prev => prev.filter(e => !matchesExamId(e.id, examId) && (!cleanTitle || e.title.trim().toLowerCase() !== cleanTitle)));
     setUpcomingExamSettings(prev => {
       if (!prev) return null;
       const isMatch = (it: any) => {
         if (!it) return false;
-        if (examId && (it.examId === examId || it.id === examId)) return true;
+        if (examId && (matchesExamId(it.examId, examId) || matchesExamId(it.id, examId))) return true;
         if (cleanTitle && it.title && it.title.trim().toLowerCase() === cleanTitle) return true;
         return false;
       };
@@ -1112,7 +1119,7 @@ export default function App() {
     const isLive = newResult.isLiveExam !== false;
     if (isLive) {
       const alreadySubmitted = results.some((r) => {
-        if (r.examId !== newResult.examId) return false;
+        if (!matchesExamId(r.examId, newResult.examId)) return false;
         const matchesUser =
           (newResult.userId && (r.userId === newResult.userId || r.studentId === newResult.userId)) ||
           (newResult.studentEmail && r.studentEmail?.toLowerCase().trim() === newResult.studentEmail.toLowerCase().trim());
@@ -1122,7 +1129,7 @@ export default function App() {
       if (alreadySubmitted) {
         console.warn("Blocked duplicate live exam submission for examId:", newResult.examId);
         const existing = results.find((r) => {
-          if (r.examId !== newResult.examId) return false;
+          if (!matchesExamId(r.examId, newResult.examId)) return false;
           return (
             (newResult.userId && (r.userId === newResult.userId || r.studentId === newResult.userId)) ||
             (newResult.studentEmail && r.studentEmail?.toLowerCase().trim() === newResult.studentEmail.toLowerCase().trim())
@@ -1196,7 +1203,7 @@ export default function App() {
 
     const examIdParam = searchParams.get('examId');
     if (examIdParam && !selectedExam && exams.length > 0) {
-      const foundExam = exams.find(e => e.id === examIdParam);
+      const foundExam = exams.find(e => matchesExamId(e.id, examIdParam));
       if (foundExam) {
         setSelectedExam(foundExam);
       }

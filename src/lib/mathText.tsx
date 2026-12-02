@@ -28,7 +28,7 @@ export function hasMathMarkup(text?: string): boolean {
   return (
     /\$\$[\s\S]+?\$\$/.test(text) ||
     /\$[^\n$]+?\$/.test(text) ||
-    /\\(?:frac|sqrt|times|div|pm|neq|le|ge|pi|theta|circ)\b/.test(text) ||
+    /\\(?:frac|sqrt|times|div|pm|neq|approx|le|ge|pi|theta|circ|angle|triangle|therefore|Rightarrow)\b/.test(text) ||
     /[A-Za-z0-9\u09E6-\u09EF)]\^(?:\{[^}]+\}|-?[A-Za-z0-9]+)/.test(text)
   );
 }
@@ -216,21 +216,32 @@ export function convertPlainTextToMathLatex(input: string): string {
         }
       );
 
-      // 2. Square root: sqrt(expr)
+      // 2. Cube root & Square root: cbrt(expr), sqrt(expr)
+      txt = txt.replace(/\bcbrt\(([^()\n]+)\)/gi, (_m, inner: string) => {
+        return `$\\sqrt[3]{${inner.trim()}}$`;
+      });
       txt = txt.replace(/\bsqrt\(([^()\n]+)\)/gi, (_m, inner: string) => {
         return `$\\sqrt{${inner.trim()}}$`;
       });
 
       // 3. Exponents: 2^5, x^2, (x+y)^2 -> $2^{5}$
       txt = txt.replace(
-        /(^|[^\w$])([A-Za-z0-9\u09E6-\u09EF]+|\([^)\n]+\))\^(\{[^}]+\}|-?[A-Za-z0-9]+)/g,
+        /(^|[^\w$])([A-Za-z0-9\u09E6-\u09EF]+|\([^)\n]+\))\^(\{[^}]+\}|-?[A-Za-z0-9\u09E6-\u09EF]+)/g,
         (_m, prefix: string, base: string, exp: string) => {
           const cleanExp = exp.startsWith('{') && exp.endsWith('}') ? exp.slice(1, -1) : exp;
           return `${prefix}$${base}^{${cleanExp}}$`;
         }
       );
 
-      // 4. Simple numeric/variable fraction like 3/4 or 100/125 (avoiding dates like 12/05/2025)
+      // 4. Mixed fraction like "2 1/3" or "২ ১/৩" -> "$2\frac{1}{3}$"
+      txt = txt.replace(
+        /(^|[^/\d$A-Za-z\u09E6-\u09EF])([0-9\u09E6-\u09EF]+)\s+([0-9\u09E6-\u09EF]+)\s*\/\s*([0-9\u09E6-\u09EF]+)(?=$|[^/\dA-Za-z\u09E6-\u09EF])/g,
+        (_m, prefix: string, whole: string, num: string, den: string) => {
+          return `${prefix}$${whole}\\frac{${num}}{${den}}$`;
+        }
+      );
+
+      // 5. Simple numeric/variable fraction like 3/4 or 100/125 (avoiding dates like 12/05/2025)
       txt = txt.replace(
         /(^|[^/\d$A-Za-z])([A-Za-z0-9\u09E6-\u09EF]+)\s*\/\s*([A-Za-z0-9\u09E6-\u09EF]+)(?=$|[^/\dA-Za-z])/g,
         (_m, prefix: string, num: string, den: string) => {
@@ -238,7 +249,7 @@ export function convertPlainTextToMathLatex(input: string): string {
         }
       );
 
-      // 5. Merge adjacent $...$ blocks separated only by simple operators like =, +, -, ×
+      // 6. Merge adjacent $...$ blocks separated only by simple operators like =, +, -, ×
       txt = txt.replace(/\$\s*([=+\-×÷])\s*\$/g, (_m, op: string) => {
         const latexOp = op === '×' ? '\\times' : op === '÷' ? '\\div' : op;
         return ` ${latexOp} `;

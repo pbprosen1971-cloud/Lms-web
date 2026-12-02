@@ -8,6 +8,7 @@ import { scrollPageToTopInstant } from '../lib/scrollUtils';
 import { Award, CheckCircle, CheckCircle2, XCircle, HelpCircle, Download, FileText, ChevronRight, RefreshCw, Trophy, Calendar, Sparkles, Share2, Copy, Check, Filter, Image as ImageIcon } from 'lucide-react';
 import { ExamResult, Question, Exam } from '../types';
 import { formatSafeDisplay } from '../lib/dateUtils';
+import { matchesExamId } from '../lib/examIdUtils';
 import { subscribeToQuestionsByExamId } from '../services/firestoreService';
 import ResultPdfSheet from './ResultPdfSheet';
 import { downloadExamResultPdf } from '../services/examResultPdfService';
@@ -58,7 +59,7 @@ export default function ResultView({ result, setView, user, exams }: ResultViewP
       return;
     }
     if (exams && exams.length > 0) {
-      const matched = exams.find((e) => e.id === result.examId || (e as any).examId === result.examId);
+      const matched = exams.find((e) => matchesExamId(e.id, result.examId) || matchesExamId((e as any).examId, result.examId));
       if (matched?.questions && matched.questions.length > 0) {
         setQuestionsList(matched.questions);
         return;

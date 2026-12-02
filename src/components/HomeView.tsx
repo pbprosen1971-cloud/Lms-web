@@ -54,6 +54,7 @@ import { doc, setDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { subscribeToUpcomingExamSettings, KNOWN_PURGED_MINISTRY_IDS, compareLiveExams } from '../services/firestoreService';
 import { formatSafeDisplay, formatBengaliDateTimeSafe, toBengaliDigits, isScheduledLiveTimeReached } from '../lib/dateUtils';
+import { normalizeNumericExamId, matchesExamId } from '../lib/examIdUtils';
 import heroExamPrepBg from '../assets/images/hero_exam_prep_1786609165056.jpg';
 import DailyChallengeWidget from './DailyChallengeWidget';
 import { PlexusHeroBackground } from './PlexusHeroBackground';
@@ -319,7 +320,8 @@ export default function HomeView({
 
   const getExamShareUrl = (exam: Exam): string => {
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    return `${origin}/?examId=${encodeURIComponent(exam.id)}#live-exam-${encodeURIComponent(exam.id)}`;
+    const numericId = normalizeNumericExamId(exam.id) || exam.id;
+    return `${origin}/?examId=${encodeURIComponent(numericId)}#live-exam-${encodeURIComponent(numericId)}`;
   };
 
   const handleShareLiveExam = async (exam: Exam, e?: React.MouseEvent) => {
@@ -1038,10 +1040,15 @@ export default function HomeView({
     const targetExamId = (queryExamId || hashExamId)?.trim();
     if (!targetExamId) return;
 
+    const matchedExam =
+      liveExams.find(e => matchesExamId(e.id, targetExamId)) ||
+      unifiedUpcomingExams.find(e => matchesExamId(e.id, targetExamId));
+    const resolvedDomId = matchedExam?.id || targetExamId;
+
     // If an active subject filter would hide this exam, clear filter to ensure visibility
     if (selectedSubject) {
-      const isVisibleInFiltered = liveExams.some(e => e.id === targetExamId) || 
-                                  unifiedUpcomingExams.some(e => e.id === targetExamId);
+      const isVisibleInFiltered = liveExams.some(e => matchesExamId(e.id, targetExamId)) ||
+                                  unifiedUpcomingExams.some(e => matchesExamId(e.id, targetExamId));
       if (!isVisibleInFiltered) {
         setSelectedSubject(null);
       }
@@ -1055,20 +1062,26 @@ export default function HomeView({
 
     const tryScrollToExam = () => {
       attempts++;
-      const el = document.getElementById(`live-exam-${targetExamId}`) ||
+      const numericTarget = normalizeNumericExamId(targetExamId);
+      const el = document.getElementById(`live-exam-${resolvedDomId}`) ||
+                 document.getElementById(`live-exam-${targetExamId}`) ||
+                 (numericTarget ? document.getElementById(`live-exam-${numericTarget}`) : null) ||
+                 document.getElementById(`upcoming-exam-${resolvedDomId}`) ||
                  document.getElementById(`upcoming-exam-${targetExamId}`) ||
+                 document.getElementById(resolvedDomId) ||
                  document.getElementById(targetExamId) ||
+                 document.querySelector(`[data-exam-id="${resolvedDomId}"]`) ||
                  document.querySelector(`[data-exam-id="${targetExamId}"]`);
 
       if (el) {
-        setHighlightedExamId(targetExamId);
+        setHighlightedExamId(resolvedDomId);
 
         // Smoothly scroll the page so the target exam card is centered in the viewport
         el.scrollIntoView({ behavior: 'smooth', block: 'center' });
 
         // Auto-dismiss the highlight ring after 6 seconds
         const timer = setTimeout(() => {
-          setHighlightedExamId(prev => (prev === targetExamId ? null : prev));
+          setHighlightedExamId(prev => (prev === resolvedDomId ? null : prev));
         }, 6000);
 
         return () => clearTimeout(timer);
@@ -1087,11 +1100,12 @@ export default function HomeView({
 
   const isExamSubmitted = useCallback((examId: string): boolean => {
     if (!examId) return false;
+    const numericExamId = normalizeNumericExamId(examId);
 
     // 1. Check realtime Firestore results prop
     if (Array.isArray(results) && (currentUid || currentEmail)) {
       const found = results.some((r) => {
-        if (r.examId !== examId) return false;
+        if (!matchesExamId(r.examId, examId)) return false;
         const matchesUser =
           (currentUid && (r.userId === currentUid || r.studentId === currentUid)) ||
           (currentEmail && r.studentEmail?.toLowerCase().trim() === currentEmail);
@@ -1107,7 +1121,7 @@ export default function HomeView({
         const parsed = JSON.parse(savedResults);
         if (Array.isArray(parsed)) {
           const found = parsed.some((r: any) => {
-            if (r.examId !== examId) return false;
+            if (!matchesExamId(r.examId, examId)) return false;
             const matchesUser =
               (currentUid && (r.userId === currentUid || r.studentId === currentUid)) ||
               (currentEmail && r.studentEmail?.toLowerCase().trim() === currentEmail);
@@ -1121,11 +1135,14 @@ export default function HomeView({
     // 3. Check explicit per-user submission keys
     if (currentUid) {
       try {
-        if (localStorage.getItem(`medha_submitted_${currentUid}_${examId}`) === 'true') {
+        if (
+          localStorage.getItem(`medha_submitted_${currentUid}_${examId}`) === 'true' ||
+          (numericExamId && localStorage.getItem(`medha_submitted_${currentUid}_${numericExamId}`) === 'true')
+        ) {
           return true;
         }
         const userSubList = JSON.parse(localStorage.getItem(`medha_submitted_exams_${currentUid}`) || '[]');
-        if (Array.isArray(userSubList) && userSubList.includes(examId)) {
+        if (Array.isArray(userSubList) && userSubList.some((id: string) => matchesExamId(id, examId))) {
           return true;
         }
       } catch (e) {}
@@ -1134,7 +1151,7 @@ export default function HomeView({
     // 4. Check device/browser submission log
     try {
       const browserSubs = JSON.parse(localStorage.getItem('medha_submitted_exam_ids') || '[]');
-      if (Array.isArray(browserSubs) && browserSubs.includes(examId)) {
+      if (Array.isArray(browserSubs) && browserSubs.some((id: string) => matchesExamId(id, examId))) {
         return true;
       }
     } catch (e) {}
@@ -1146,7 +1163,7 @@ export default function HomeView({
     if (!examId) return undefined;
     if (Array.isArray(results)) {
       const found = results.find((r) => {
-        if (r.examId !== examId) return false;
+        if (!matchesExamId(r.examId, examId)) return false;
         const matchesUser =
           (currentUid && (r.userId === currentUid || r.studentId === currentUid)) ||
           (currentEmail && r.studentEmail?.toLowerCase().trim() === currentEmail);
@@ -1160,7 +1177,7 @@ export default function HomeView({
         const parsed = JSON.parse(savedResults);
         if (Array.isArray(parsed)) {
           const found = parsed.find((r: any) => {
-            if (r.examId !== examId) return false;
+            if (!matchesExamId(r.examId, examId)) return false;
             const matchesUser =
               (currentUid && (r.userId === currentUid || r.studentId === currentUid)) ||
               (currentEmail && r.studentEmail?.toLowerCase().trim() === currentEmail);

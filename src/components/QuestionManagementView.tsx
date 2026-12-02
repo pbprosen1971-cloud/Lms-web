@@ -32,6 +32,8 @@ import { collection, getDocs, doc, getDoc } from 'firebase/firestore';
 import { updateQuestionInFirestore } from '../services/firestoreService';
 import { detectQuestionSubject } from '../lib/subjectClassifier';
 import { toBengaliDigits } from '../lib/dateUtils';
+import { MathEditorField } from './MathEditorField';
+import { isMathSubject, MathRichText } from '../lib/mathText';
 
 export interface QuestionItemWithMeta extends Question {
   examId: string;
@@ -870,40 +872,63 @@ export const QuestionManagementView: React.FC<QuestionManagementViewProps> = ({
 
                       {/* Question Text and Options */}
                       <td className="p-3.5 space-y-1.5">
-                        <div className="font-bold text-slate-900 dark:text-white text-xs sm:text-[13px] leading-relaxed">
-                          {q.text}
-                        </div>
+                        {(() => {
+                          const rowIsMath = isMathSubject(q.subject);
+                          return (
+                            <>
+                              {rowIsMath ? (
+                                <MathRichText
+                                  text={q.text}
+                                  className="font-bold text-slate-900 dark:text-white text-xs sm:text-[13px] leading-relaxed"
+                                />
+                              ) : (
+                                <div className="font-bold text-slate-900 dark:text-white text-xs sm:text-[13px] leading-relaxed">
+                                  {q.text}
+                                </div>
+                              )}
 
-                        {/* 4 Options Preview */}
-                        {Array.isArray(q.options) && q.options.length > 0 && (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1 text-[11px]">
-                            {q.options.map((opt, oIdx) => {
-                              const isCorrect = oIdx === q.correctAnswer;
-                              const label = ['ক', 'খ', 'গ', 'ঘ'][oIdx] || String(oIdx + 1);
-                              return (
-                                <span
-                                  key={oIdx}
-                                  className={`px-2 py-1 rounded border break-words whitespace-normal leading-snug flex items-start gap-1 ${
-                                    isCorrect
-                                      ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700 font-bold'
-                                      : 'bg-slate-50 dark:bg-slate-900/50 text-slate-600 dark:text-slate-400 border-slate-200/60 dark:border-slate-800'
-                                  }`}
-                                  title={`${label}. ${opt}`}
-                                >
-                                  <strong className="shrink-0">{label}.</strong>
-                                  <span className="break-words flex-1">{opt}</span>
-                                </span>
-                              );
-                            })}
-                          </div>
-                        )}
+                              {/* 4 Options Preview */}
+                              {Array.isArray(q.options) && q.options.length > 0 && (
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1 text-[11px]">
+                                  {q.options.map((opt, oIdx) => {
+                                    const isCorrect = oIdx === q.correctAnswer;
+                                    const label = ['ক', 'খ', 'গ', 'ঘ'][oIdx] || String(oIdx + 1);
+                                    return (
+                                      <span
+                                        key={oIdx}
+                                        className={`px-2 py-1 rounded border break-words whitespace-normal leading-snug flex items-start gap-1 ${
+                                          isCorrect
+                                            ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700 font-bold'
+                                            : 'bg-slate-50 dark:bg-slate-900/50 text-slate-600 dark:text-slate-400 border-slate-200/60 dark:border-slate-800'
+                                        }`}
+                                        title={`${label}. ${opt}`}
+                                      >
+                                        <strong className="shrink-0">{label}.</strong>
+                                        <span className="break-words flex-1">
+                                          {rowIsMath ? <MathRichText text={opt} inline /> : opt}
+                                        </span>
+                                      </span>
+                                    );
+                                  })}
+                                </div>
+                              )}
 
-                        {/* Explanation Note if exists */}
-                        {q.explanation && (
-                          <div className="text-[10px] text-slate-500 dark:text-slate-400 line-clamp-1 italic">
-                            💡 {q.explanation}
-                          </div>
-                        )}
+                              {/* Explanation Note if exists */}
+                              {q.explanation && (
+                                <div className="text-[10px] text-slate-500 dark:text-slate-400 italic">
+                                  {rowIsMath ? (
+                                    <div className="flex items-start gap-1">
+                                      <span className="shrink-0">💡</span>
+                                      <MathRichText text={q.explanation} className="leading-relaxed" />
+                                    </div>
+                                  ) : (
+                                    <span className="line-clamp-1">💡 {q.explanation}</span>
+                                  )}
+                                </div>
+                              )}
+                            </>
+                          );
+                        })()}
                       </td>
 
                       {/* Subject Badge */}
@@ -1045,10 +1070,15 @@ export const QuestionManagementView: React.FC<QuestionManagementViewProps> = ({
 
               {/* Subject Selection Field (Primary Focus) */}
               <div className="p-4 bg-emerald-50/40 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-800/60 rounded-xl space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <label className="font-bold text-emerald-900 dark:text-emerald-300 text-xs sm:text-sm flex items-center gap-1.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <label className="font-bold text-emerald-900 dark:text-emerald-300 text-xs sm:text-sm flex items-center gap-1.5 flex-wrap">
                     <BookOpen className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
                     <span>হোম পেজ বিষয় ক্যাটাগরি (Subject) *</span>
+                    {isMathSubject(editSubject === 'custom' ? customSubject : editSubject) && (
+                      <span className="px-2 py-0.5 rounded-md bg-indigo-600 text-white text-[10px] font-extrabold">
+                        গণিত ম্যাথ টুলস সক্রিয়
+                      </span>
+                    )}
                   </label>
 
                   {/* Auto Detect helper button */}
@@ -1172,16 +1202,30 @@ export const QuestionManagementView: React.FC<QuestionManagementViewProps> = ({
 
               {/* Question Statement */}
               <div className="space-y-1">
-                <label className="block font-bold text-slate-700 dark:text-slate-300">
-                  প্রশ্ন বিবরণ (Question Text) *
-                </label>
-                <textarea
-                  rows={3}
-                  required
-                  value={editText}
-                  onChange={(e) => setEditText(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs leading-relaxed text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary"
-                />
+                {isMathSubject(editSubject === 'custom' ? customSubject : editSubject) ? (
+                  <MathEditorField
+                    mode="question"
+                    rows={3}
+                    required
+                    label="প্রশ্ন বিবরণ (Question Text — গণিত ম্যাথ টুলস) *"
+                    value={editText}
+                    onChange={setEditText}
+                    placeholder="গণিত প্রশ্ন লিখুন (ভগ্নাংশ, মিশ্র ভগ্নাংশ, পাওয়ার, রুট ও চিহ্ন বসাতে উপরের ম্যাথ টুলস ব্যবহার করুন)..."
+                  />
+                ) : (
+                  <>
+                    <label className="block font-bold text-slate-700 dark:text-slate-300">
+                      প্রশ্ন বিবরণ (Question Text) *
+                    </label>
+                    <textarea
+                      rows={3}
+                      required
+                      value={editText}
+                      onChange={(e) => setEditText(e.target.value)}
+                      className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs leading-relaxed text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary"
+                    />
+                  </>
+                )}
               </div>
 
               {/* 4 Options */}
@@ -1252,16 +1296,29 @@ export const QuestionManagementView: React.FC<QuestionManagementViewProps> = ({
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    ব্যাখ্যা ও সমাধান (ঐচ্ছিক)
-                  </label>
-                  <input
-                    type="text"
-                    value={editExplanation}
-                    onChange={(e) => setEditExplanation(e.target.value)}
-                    placeholder="সঠিক উত্তরের বিশদ ব্যাখ্যা..."
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white"
-                  />
+                  {isMathSubject(editSubject === 'custom' ? customSubject : editSubject) ? (
+                    <MathEditorField
+                      mode="explanation"
+                      rows={3}
+                      label="ব্যাখ্যা ও সমাধান — গণিত টুলস (ঐচ্ছিক)"
+                      value={editExplanation}
+                      onChange={setEditExplanation}
+                      placeholder="গণিতের সমাধান ও ব্যাখ্যা লিখুন (ভগ্নাংশ, ধাপ ⇒ বা সমীকরণ ব্লক টুল ব্যবহার করুন)..."
+                    />
+                  ) : (
+                    <>
+                      <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        ব্যাখ্যা ও সমাধান (ঐচ্ছিক)
+                      </label>
+                      <input
+                        type="text"
+                        value={editExplanation}
+                        onChange={(e) => setEditExplanation(e.target.value)}
+                        placeholder="সঠিক উত্তরের বিশদ ব্যাখ্যা..."
+                        className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white"
+                      />
+                    </>
+                  )}
                 </div>
               </div>
 

@@ -1644,11 +1644,12 @@ export default function AdminJobExamBatchManager({
                     <div className="md:col-span-2">
                       {isMathSubject(qSubject) ? (
                         <MathEditorField
+                          mode="question"
                           label="প্রশ্ন বিবরণ (গণিত ফরম্যাট সাপোর্টেড) *"
                           rows={2}
                           value={qText}
                           onChange={setQText}
-                          placeholder="প্রশ্নটি লিখুন... (যেমন: $2^{5}$ বা ভগ্নাংশ বসাতে উপরের টুলস ব্যবহার করুন)"
+                          placeholder="প্রশ্নটি লিখুন... (ভগ্নাংশ, মিশ্র ভগ্নাংশ, পাওয়ার বা রুট বসাতে উপরের প্রশ্নের ম্যাথ টুলস ব্যবহার করুন)"
                           required
                         />
                       ) : (
@@ -1755,11 +1756,12 @@ export default function AdminJobExamBatchManager({
                     <div className="md:col-span-2">
                       {isMathSubject(qSubject) ? (
                         <MathEditorField
+                          mode="explanation"
                           label="ব্যাখ্যা / সমাধান — গণিত ফরম্যাট টুলস (ঐচ্ছিক)"
                           rows={3}
                           value={qExplanation}
                           onChange={setQExplanation}
-                          placeholder="গণিতের সমাধান লিখুন (ভগ্নাংশ, পাওয়ার 2^5 বা সমীকরণ ব্লক টুল ব্যবহার করুন)..."
+                          placeholder="গণিতের সমাধান লিখুন (ভগ্নাংশ, ধাপ ⇒, বা সমীকরণ ব্লক টুল ব্যবহার করুন)..."
                         />
                       ) : (
                         <>
@@ -2074,6 +2076,7 @@ export default function AdminJobExamBatchManager({
                                       {isMathSubject(row.subject) ? (
                                         <>
                                           <MathEditorField
+                                            mode="question"
                                             compact
                                             rows={2}
                                             value={row.questionText}
@@ -2089,6 +2092,7 @@ export default function AdminJobExamBatchManager({
                                             placeholder="গণিত প্রশ্ন লিখুন..."
                                           />
                                           <MathEditorField
+                                            mode="explanation"
                                             compact
                                             rows={3}
                                             value={row.explanation}
@@ -2101,7 +2105,7 @@ export default function AdminJobExamBatchManager({
                                                 )
                                               )
                                             }
-                                            placeholder="ব্যাখ্যা / সমাধান (ভগ্নাংশ, 2^5 পাওয়ার বা সমীকরণ ব্লক ব্যবহার করুন)"
+                                            placeholder="ব্যাখ্যা / সমাধান (ভগ্নাংশ, ধাপ ⇒ বা সমীকরণ ব্লক ব্যবহার করুন)"
                                           />
                                         </>
                                       ) : (
@@ -2668,6 +2672,7 @@ export default function AdminJobExamBatchManager({
                             <div>
                               {inlineIsMath ? (
                                 <MathEditorField
+                                  mode="question"
                                   label="প্রশ্ন বিবরণ (গণিত ফরম্যাট ও ভগ্নাংশ টুলস) *"
                                   rows={2}
                                   value={inlineQText}
@@ -2732,11 +2737,12 @@ export default function AdminJobExamBatchManager({
                               <div className="md:col-span-2">
                                 {inlineIsMath ? (
                                   <MathEditorField
+                                    mode="explanation"
                                     label="ব্যাখ্যা / সমাধান — গণিত টুলস (ঐচ্ছিক)"
                                     rows={3}
                                     value={inlineQExplanation}
                                     onChange={setInlineQExplanation}
-                                    placeholder="গণিতের সমাধান লিখুন (ভগ্নাংশ, পাওয়ার বা সমীকরণ ব্লক টুল ব্যবহার করুন)..."
+                                    placeholder="গণিতের সমাধান লিখুন (ভগ্নাংশ, ধাপ ⇒ বা সমীকরণ ব্লক টুল ব্যবহার করুন)..."
                                   />
                                 ) : (
                                   <>
