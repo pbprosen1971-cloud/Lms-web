@@ -28,7 +28,7 @@ import {
 import { saveQuestionsBatchToExamContent } from '../services/firestoreService';
 import { CANONICAL_HOME_SUBJECTS } from '../services/jobExamBatchService';
 import { MathEditorField } from './MathEditorField';
-import { isMathSubject, MathRichText } from '../lib/mathText';
+import { isMathSubject, hasMathMarkup, MathRichText } from '../lib/mathText';
 
 interface CsvQuestionImportProps {
   selectedExam: Exam;
@@ -933,7 +933,7 @@ export const CsvQuestionImport: React.FC<CsvQuestionImportProps> = ({
 
                       {/* Question Text */}
                       <div className="min-w-0 [overflow-wrap:anywhere]">
-                        {rowIsMath ? (
+                        {rowIsMath || hasMathMarkup(row.questionText) ? (
                           <MathRichText
                             text={row.questionText || '—'}
                             className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white leading-relaxed break-words [overflow-wrap:anywhere]"
@@ -963,6 +963,7 @@ export const CsvQuestionImport: React.FC<CsvQuestionImportProps> = ({
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
                         {optionsList.map((opt, oIdx) => {
                           const isCorrect = row.correctAnswerIndex === oIdx;
+                          const optHasMath = rowIsMath || hasMathMarkup(opt.value);
                           return (
                             <div
                               key={opt.key}
@@ -982,7 +983,7 @@ export const CsvQuestionImport: React.FC<CsvQuestionImportProps> = ({
                                 {opt.bn}
                               </span>
                               <span className="flex-1 min-w-0 break-words [overflow-wrap:anywhere] leading-relaxed">
-                                {rowIsMath ? (
+                                {optHasMath ? (
                                   <MathRichText text={opt.value || '—'} inline />
                                 ) : (
                                   opt.value || '—'
@@ -1020,7 +1021,7 @@ export const CsvQuestionImport: React.FC<CsvQuestionImportProps> = ({
                             <span className="font-extrabold text-slate-900 dark:text-slate-100 block mb-0.5">
                               ব্যাখ্যা:
                             </span>
-                            {rowIsMath ? (
+                            {rowIsMath || hasMathMarkup(row.explanation) ? (
                               <MathRichText
                                 text={row.explanation}
                                 className="leading-relaxed break-words [overflow-wrap:anywhere]"

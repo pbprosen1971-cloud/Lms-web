@@ -7,6 +7,7 @@ import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
 import { ExamResult, Question } from '../types';
 import { toBengaliDigits, formatBengaliDateTimeSafe } from '../lib/dateUtils';
+import { formatMathHtmlForPrint } from '../lib/mathText';
 
 interface GeneratePdfParams {
   result: ExamResult;
@@ -194,7 +195,7 @@ export async function downloadExamResultPdf({
               </td>
               <td style="vertical-align:middle; padding:0 8px;">
                 <span style="font-size:${textFont}; line-height:1.45; color:${optColor}; font-weight:${optFontWeight}; display:inline-block; word-break:break-word;">
-                  ${escapeHtml(opt)}
+                  ${formatMathHtmlForPrint(opt)}
                 </span>
               </td>
               ${badge ? `<td style="vertical-align:middle; text-align:right; padding:0; white-space:nowrap; width:1%;">${badge}</td>` : ''}
@@ -207,7 +208,7 @@ export async function downloadExamResultPdf({
     const explanationHtml = q.explanation && q.explanation.trim() !== '' ? `
       <div style="margin-top:6px; padding:6px 10px; background-color:#fffbeb; border:1px solid #fde68a; border-radius:6px; color:#451a03; font-size:${isCompact ? '9px' : '10.5px'}; line-height:1.45;">
         <strong style="color:#92400e; margin-right:4px;">💡 ব্যাখ্যা:</strong>
-        <span>${escapeHtml(q.explanation)}</span>
+        <span>${formatMathHtmlForPrint(q.explanation)}</span>
       </div>
     ` : '';
 
@@ -222,7 +223,7 @@ export async function downloadExamResultPdf({
             </td>
             <td style="vertical-align:top;">
               <div style="font-weight:bold; color:#0f172a; font-size:${isCompact ? '10px' : '12px'}; line-height:1.45; word-break:break-word;">
-                ${escapeHtml(q.text)}
+                ${formatMathHtmlForPrint(q.text)}
               </div>
             </td>
             <td style="vertical-align:top; text-align:right; padding-left:8px; white-space:nowrap; width:1%;">

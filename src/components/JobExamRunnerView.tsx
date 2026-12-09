@@ -36,7 +36,7 @@ import {
   fetchPostSubmitAnswerKeys,
 } from '../services/jobExamBatchService';
 import { toBengaliDigits } from '../lib/dateUtils';
-import { isMathSubject, MathRichText } from '../lib/mathText';
+import { shouldRenderMath, MathRichText } from '../lib/mathText';
 
 interface JobExamRunnerViewProps {
   course: JobExamCourse;
@@ -508,7 +508,7 @@ export default function JobExamRunnerView({
                       </span>
                       <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white leading-relaxed">
                         {toBengaliDigits(q.questionNumber)}.{' '}
-                        {isMathSubject(q.subject) ? (
+                        {shouldRenderMath(q.questionText, q.subject) ? (
                           <MathRichText text={q.questionText} inline />
                         ) : (
                           q.questionText
@@ -563,7 +563,7 @@ export default function JobExamRunnerView({
                         >
                           <span>
                             <strong className="mr-1.5">{OPTION_LABELS[idx]})</strong>
-                            {isMathSubject(q.subject) ? (
+                            {shouldRenderMath(opt, q.subject) ? (
                               <MathRichText text={opt} inline />
                             ) : (
                               opt
@@ -583,7 +583,7 @@ export default function JobExamRunnerView({
                       <span className="font-extrabold text-emerald-700 dark:text-emerald-400 mr-1.5">
                         ব্যাখ্যা:
                       </span>
-                      {isMathSubject(q.subject) ? (
+                      {shouldRenderMath(key.explanation, q.subject) ? (
                         <MathRichText
                           text={key.explanation}
                           className="mt-1.5 text-slate-900 dark:text-slate-100"
@@ -681,7 +681,7 @@ export default function JobExamRunnerView({
                       </span>
                       <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white leading-relaxed">
                         {toBengaliDigits(idx + 1)}.{' '}
-                        {isMathSubject(q.subject) ? (
+                        {shouldRenderMath(q.questionText, q.subject) ? (
                           <MathRichText text={q.questionText} inline />
                         ) : (
                           q.questionText
@@ -719,7 +719,7 @@ export default function JobExamRunnerView({
                             {OPTION_LABELS[optIdx]}
                           </span>
                           <span className="flex-1 leading-snug">
-                            {isMathSubject(q.subject) ? (
+                            {shouldRenderMath(opt, q.subject) ? (
                               <MathRichText text={opt} inline />
                             ) : (
                               opt

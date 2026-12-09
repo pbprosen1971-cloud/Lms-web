@@ -13,6 +13,7 @@ import { subscribeToQuestionsByExamId } from '../services/firestoreService';
 import ResultPdfSheet from './ResultPdfSheet';
 import { downloadExamResultPdf } from '../services/examResultPdfService';
 import { downloadExamResultImage } from '../services/scorecardImageService';
+import { MathRichText, shouldRenderMath } from '../lib/mathText';
 
 interface ResultViewProps {
   result: ExamResult;
@@ -567,7 +568,12 @@ export default function ResultView({ result, setView, user, exams }: ResultViewP
 
                       {/* Question Text */}
                       <h3 className="text-base font-bold text-slate-900 dark:text-white leading-relaxed">
-                        প্রশ্ন: {q.text}
+                        প্রশ্ন:{' '}
+                        {shouldRenderMath(q.text, q.subject) ? (
+                          <MathRichText text={q.text} inline />
+                        ) : (
+                          q.text
+                        )}
                       </h3>
 
                       {/* Options with Highlighting */}
@@ -575,6 +581,7 @@ export default function ResultView({ result, setView, user, exams }: ResultViewP
                         {q.options.map((option, optIdx) => {
                           const isSystemCorrect = optIdx === q.correctAnswer;
                           const isUserSelectedOption = optIdx === userSelected;
+                          const optHasMath = shouldRenderMath(option, q.subject);
 
                           let optionContainerClass = 'bg-white dark:bg-slate-800/80 border-slate-200 dark:border-slate-700/80 text-slate-700 dark:text-slate-300';
                           let indicatorIcon = '⚪';
@@ -622,7 +629,7 @@ export default function ResultView({ result, setView, user, exams }: ResultViewP
                                   {optionLabels[optIdx] || optIdx + 1}
                                 </span>
                                 <span className="break-words leading-relaxed">
-                                  {option}
+                                  {optHasMath ? <MathRichText text={option} inline /> : option}
                                 </span>
                               </div>
                               {indicatorBadge}
@@ -638,9 +645,16 @@ export default function ResultView({ result, setView, user, exams }: ResultViewP
                             <FileText className="h-3.5 w-3.5" />
                             <span>ব্যাখ্যা:</span>
                           </div>
-                          <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed pl-5">
-                            {q.explanation}
-                          </p>
+                          {shouldRenderMath(q.explanation, q.subject) ? (
+                            <MathRichText
+                              text={q.explanation}
+                              className="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed pl-5"
+                            />
+                          ) : (
+                            <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed pl-5 whitespace-pre-line">
+                              {q.explanation}
+                            </p>
+                          )}
                         </div>
                       )}
                     </div>

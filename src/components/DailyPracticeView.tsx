@@ -31,6 +31,7 @@ import {
   fetchQuestionBankPool,
   getDailyPracticeDateKey
 } from '../services/firestoreService';
+import { MathRichText, shouldRenderMath } from '../lib/mathText';
 
 interface DailyPracticeViewProps {
   user: UserProfile;
@@ -452,7 +453,11 @@ export default function DailyPracticeView({ user, exams, setView }: DailyPractic
                 </div>
 
                 <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white leading-relaxed">
-                  {q.text}
+                  {shouldRenderMath(q.text, q.subject) ? (
+                    <MathRichText text={q.text} inline />
+                  ) : (
+                    q.text
+                  )}
                 </h3>
 
                 {/* 4 Options Grid */}
@@ -460,6 +465,7 @@ export default function DailyPracticeView({ user, exams, setView }: DailyPractic
                   {q.options.map((opt, optIdx) => {
                     const isUserPick = userAns === optIdx;
                     const isRightAnswer = optIdx === q.correctAnswer;
+                    const optHasMath = shouldRenderMath(opt, q.subject);
 
                     let badgeClass = 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300';
 
@@ -478,7 +484,7 @@ export default function DailyPracticeView({ user, exams, setView }: DailyPractic
                           <span className="w-5 h-5 rounded-full border border-current flex items-center justify-center text-[10px] font-bold">
                             {optionLabels[optIdx]}
                           </span>
-                          <span>{opt}</span>
+                          <span>{optHasMath ? <MathRichText text={opt} inline /> : opt}</span>
                         </div>
                         {isRightAnswer && <Check className="h-4 w-4 text-emerald-600 shrink-0" />}
                       </div>
@@ -490,7 +496,11 @@ export default function DailyPracticeView({ user, exams, setView }: DailyPractic
                 {q.explanation && (
                   <div className="mt-2 p-3 bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-100 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300 space-y-1">
                     <span className="font-bold text-primary block">ব্যাখ্যা:</span>
-                    <p className="leading-relaxed">{q.explanation}</p>
+                    {shouldRenderMath(q.explanation, q.subject) ? (
+                      <MathRichText text={q.explanation} className="leading-relaxed" />
+                    ) : (
+                      <p className="leading-relaxed whitespace-pre-line">{q.explanation}</p>
+                    )}
                   </div>
                 )}
               </div>
@@ -568,13 +578,18 @@ export default function DailyPracticeView({ user, exams, setView }: DailyPractic
           </div>
 
           <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white leading-relaxed">
-            {currentQuestion.text}
+            {shouldRenderMath(currentQuestion.text, currentQuestion.subject) ? (
+              <MathRichText text={currentQuestion.text} inline />
+            ) : (
+              currentQuestion.text
+            )}
           </h2>
 
           {/* Options */}
           <div className="grid grid-cols-1 gap-3 pt-2">
             {currentQuestion.options.map((option, optIdx) => {
               const isSelected = answers[currentQuestion.id] === optIdx;
+              const optHasMath = shouldRenderMath(option, currentQuestion.subject);
 
               return (
                 <button
@@ -596,7 +611,7 @@ export default function DailyPracticeView({ user, exams, setView }: DailyPractic
                   >
                     {optionLabels[optIdx]}
                   </span>
-                  <span>{option}</span>
+                  <span>{optHasMath ? <MathRichText text={option} inline /> : option}</span>
                 </button>
               );
             })}

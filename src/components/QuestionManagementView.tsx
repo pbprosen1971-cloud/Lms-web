@@ -33,7 +33,7 @@ import { updateQuestionInFirestore } from '../services/firestoreService';
 import { detectQuestionSubject } from '../lib/subjectClassifier';
 import { toBengaliDigits } from '../lib/dateUtils';
 import { MathEditorField } from './MathEditorField';
-import { isMathSubject, MathRichText } from '../lib/mathText';
+import { isMathSubject, hasMathMarkup, MathRichText } from '../lib/mathText';
 
 export interface QuestionItemWithMeta extends Question {
   examId: string;
@@ -874,9 +874,11 @@ export const QuestionManagementView: React.FC<QuestionManagementViewProps> = ({
                       <td className="p-3.5 space-y-1.5">
                         {(() => {
                           const rowIsMath = isMathSubject(q.subject);
+                          const textHasMath = rowIsMath || hasMathMarkup(q.text);
+                          const explHasMath = rowIsMath || hasMathMarkup(q.explanation);
                           return (
                             <>
-                              {rowIsMath ? (
+                              {textHasMath ? (
                                 <MathRichText
                                   text={q.text}
                                   className="font-bold text-slate-900 dark:text-white text-xs sm:text-[13px] leading-relaxed"
@@ -893,6 +895,7 @@ export const QuestionManagementView: React.FC<QuestionManagementViewProps> = ({
                                   {q.options.map((opt, oIdx) => {
                                     const isCorrect = oIdx === q.correctAnswer;
                                     const label = ['ক', 'খ', 'গ', 'ঘ'][oIdx] || String(oIdx + 1);
+                                    const optHasMath = rowIsMath || hasMathMarkup(opt);
                                     return (
                                       <span
                                         key={oIdx}
@@ -905,7 +908,7 @@ export const QuestionManagementView: React.FC<QuestionManagementViewProps> = ({
                                       >
                                         <strong className="shrink-0">{label}.</strong>
                                         <span className="break-words flex-1">
-                                          {rowIsMath ? <MathRichText text={opt} inline /> : opt}
+                                          {optHasMath ? <MathRichText text={opt} inline /> : opt}
                                         </span>
                                       </span>
                                     );
@@ -916,7 +919,7 @@ export const QuestionManagementView: React.FC<QuestionManagementViewProps> = ({
                               {/* Explanation Note if exists */}
                               {q.explanation && (
                                 <div className="text-[10px] text-slate-500 dark:text-slate-400 italic">
-                                  {rowIsMath ? (
+                                  {explHasMath ? (
                                     <div className="flex items-start gap-1">
                                       <span className="shrink-0">💡</span>
                                       <MathRichText text={q.explanation} className="leading-relaxed" />

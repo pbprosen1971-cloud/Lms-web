@@ -33,6 +33,15 @@ export function hasMathMarkup(text?: string): boolean {
   );
 }
 
+export function shouldRenderMath(
+  text?: string | null,
+  subject?: string | null
+): boolean {
+  return Boolean(
+    hasMathMarkup(text || undefined) || isMathSubject(subject || undefined)
+  );
+}
+
 function renderKatexHtml(latex: string, displayMode: boolean): string {
   try {
     return katex.renderToString(latex, {
@@ -60,8 +69,12 @@ function tokenizeMathSegments(input: string): TextSegment[] {
   let match: RegExpExecArray | null;
 
   while ((match = regex.exec(input)) !== null) {
-    // Guard against currency false-positives like "$5 এবং $10"
-    if (match[2] !== undefined && /^\d+\s+[\u0980-\u09FF]/.test(match[2].trim())) {
+    // Guard against currency false-positives like "$5 এবং $10" (skip only when no math syntax exists)
+    if (
+      match[2] !== undefined &&
+      /^\d+\s+[\u0980-\u09FF]/.test(match[2].trim()) &&
+      !/[\\=+\-×÷^_{}]/.test(match[2])
+    ) {
       continue;
     }
     if (match.index > lastIdx) {
@@ -92,27 +105,45 @@ function renderPlainWithBarePowers(
   text: string,
   keyPrefix: string
 ): React.ReactNode[] {
-  const powerRegex = /([A-Za-z0-9\u09E6-\u09EF]+(?:\.[0-9]+)?|\([^)\n]+\))\^(\{[^}]+\}|-?[A-Za-z0-9]+)/g;
+  const bareMathRegex =
+    /(\\(?:frac\{(?:[^{}]|\{[^{}]*\})*\}\{(?:[^{}]|\{[^{}]*\})*\}|sqrt(?:\[[^\]]+\])?\{(?:[^{}]|\{[^{}]*\})*\}|(?:times|div|pm|neq|approx|le|ge|pi|theta|angle|triangle|therefore|Rightarrow)\b|%)|([A-Za-z0-9\u09E6-\u09EF]+(?:\.[0-9]+)?|\([^)\n]+\))\^(\\circ\b|\{[^}]+\}|-?[A-Za-z0-9]+))/g;
   const nodes: React.ReactNode[] = [];
   let lastIdx = 0;
   let match: RegExpExecArray | null;
   let counter = 0;
 
-  while ((match = powerRegex.exec(text)) !== null) {
+  while ((match = bareMathRegex.exec(text)) !== null) {
     if (match.index > lastIdx) {
       nodes.push(text.slice(lastIdx, match.index));
     }
-    const base = match[1];
-    const exp = match[2].startsWith('{') ? match[2] : `{${match[2]}}`;
-    const html = renderKatexHtml(`${base}^${exp}`, false);
-    nodes.push(
-      <span
-        key={`${keyPrefix}-pw-${counter++}`}
-        className="inline-block align-baseline mx-0.5"
-        dangerouslySetInnerHTML={{ __html: html }}
-      />
-    );
-    lastIdx = powerRegex.lastIndex;
+    if (match[1] !== undefined) {
+      const html = renderKatexHtml(match[1], false);
+      nodes.push(
+        <span
+          key={`${keyPrefix}-bm-${counter++}`}
+          className="inline-block align-baseline mx-0.5"
+          dangerouslySetInnerHTML={{ __html: html }}
+        />
+      );
+    } else {
+      const base = match[2];
+      const rawExp = match[3];
+      const exp =
+        rawExp === '\\circ'
+          ? '{\\circ}'
+          : rawExp.startsWith('{')
+          ? rawExp
+          : `{${rawExp}}`;
+      const html = renderKatexHtml(`${base}^${exp}`, false);
+      nodes.push(
+        <span
+          key={`${keyPrefix}-pw-${counter++}`}
+          className="inline-block align-baseline mx-0.5"
+          dangerouslySetInnerHTML={{ __html: html }}
+        />
+      );
+    }
+    lastIdx = bareMathRegex.lastIndex;
   }
 
   if (lastIdx < text.length) {
@@ -187,6 +218,107 @@ export const MathRichText: React.FC<MathRichTextProps> = ({
     </div>
   );
 };
+
+function escapePrintHtml(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+function convertLatexFragmentToInlineHtml(latexRaw: string): string {
+  let expr = escapePrintHtml(latexRaw.trim());
+
+  const supStyle =
+    'font-size:0.74em;font-weight:700;vertical-align:super;line-height:0;';
+  const subStyle =
+    'font-size:0.74em;font-weight:700;vertical-align:sub;line-height:0;';
+
+  // Fractions (handles nested braces up to 1 level inside numerator/denominator)
+  for (let pass = 0; pass < 3; pass++) {
+    expr = expr.replace(
+      /\\frac\{((?:[^{}]|\{[^{}]*\})*)\}\{((?:[^{}]|\{[^{}]*\})*)\}/g,
+      (_m, num: string, den: string) =>
+        `<span style="display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;line-height:1.05;margin:0 2px;font-size:0.9em;"><span style="padding:0 3px 1px 3px;border-bottom:1.2px solid currentColor;">${num}</span><span style="padding:1px 3px 0 3px;">${den}</span></span>`
+    );
+  }
+
+  // Roots: \sqrt[n]{x} or \sqrt{x}
+  expr = expr.replace(
+    /\\sqrt\[([^\]]+)\]\{((?:[^{}]|\{[^{}]*\})*)\}/g,
+    (_m, deg: string, inner: string) =>
+      `<sup style="${supStyle}">${deg}</sup>√<span style="border-top:1px solid currentColor;padding:0 2px;">${inner}</span>`
+  );
+  expr = expr.replace(
+    /\\sqrt\{((?:[^{}]|\{[^{}]*\})*)\}/g,
+    (_m, inner: string) =>
+      `√<span style="border-top:1px solid currentColor;padding:0 2px;">${inner}</span>`
+  );
+
+  // Symbols & operators
+  expr = expr
+    .replace(/\^\\circ\b/g, '°')
+    .replace(/\\circ\b/g, '°')
+    .replace(/\\times\b/g, ' × ')
+    .replace(/\\div\b/g, ' ÷ ')
+    .replace(/\\pm\b/g, ' ± ')
+    .replace(/\\neq\b/g, ' ≠ ')
+    .replace(/\\approx\b/g, ' ≈ ')
+    .replace(/\\le\b/g, ' ≤ ')
+    .replace(/\\ge\b/g, ' ≥ ')
+    .replace(/\\therefore\b/g, '∴')
+    .replace(/\\Rightarrow\b/g, '⇒')
+    .replace(/\\pi\b/g, 'π')
+    .replace(/\\theta\b/g, 'θ')
+    .replace(/\\angle\b/g, '∠')
+    .replace(/\\triangle\b/g, '△')
+    .replace(/\\%/g, '%');
+
+  // Exponents & subscripts
+  expr = expr
+    .replace(/\^\{([^{}]+)\}/g, `<sup style="${supStyle}">$1</sup>`)
+    .replace(/\^(-?[A-Za-z0-9\u09E6-\u09EF]+)/g, `<sup style="${supStyle}">$1</sup>`)
+    .replace(/_\{([^{}]+)\}/g, `<sub style="${subStyle}">$1</sub>`)
+    .replace(/_([A-Za-z0-9\u09E6-\u09EF]+)/g, `<sub style="${subStyle}">$1</sub>`);
+
+  return expr.replace(/\s{2,}/g, ' ').trim();
+}
+
+/**
+ * Self-contained HTML formatter for print/PDF iframes where KaTeX stylesheet may not be loaded.
+ * Safely escapes HTML and renders $$...$$, $...$, \frac, \sqrt, powers, and math symbols.
+ */
+export function formatMathHtmlForPrint(raw: any): string {
+  if (raw === null || raw === undefined) return '';
+  const input = String(raw);
+  if (!input.trim()) return '';
+
+  const segments = tokenizeMathSegments(input);
+  return segments
+    .map((seg) => {
+      if (seg.type === 'display-math') {
+        return `<div style="text-align:center;margin:4px 0;font-weight:700;">${convertLatexFragmentToInlineHtml(
+          seg.content
+        )}</div>`;
+      }
+      if (seg.type === 'inline-math') {
+        return convertLatexFragmentToInlineHtml(seg.content);
+      }
+      // Plain text segment: also convert bare LaTeX or ^ powers safely, preserving line breaks
+      let plain = escapePrintHtml(seg.content);
+      if (
+        /\\(?:frac|sqrt|times|div|pm|neq|approx|le|ge|pi|theta|circ|angle|triangle|therefore|Rightarrow)\b|\\%|\^/.test(
+          plain
+        )
+      ) {
+        plain = convertLatexFragmentToInlineHtml(seg.content);
+      }
+      return plain.replace(/\n/g, '<br/>');
+    })
+    .join('');
+}
 
 /**
  * Converts plain-text math notation (e.g. 2^5, 3/4, (500*100)/125, sqrt(x))

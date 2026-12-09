@@ -8,6 +8,7 @@ import { scrollPageToTopInstant } from '../lib/scrollUtils';
 import { Clock, ShieldAlert, ChevronLeft, ChevronRight, CheckCircle, HelpCircle, Eye, CornerDownRight } from 'lucide-react';
 import { Exam, ExamResult, Question } from '../types';
 import { subscribeToQuestionsByExamId, recordWrongQuestions } from '../services/firestoreService';
+import { MathRichText, shouldRenderMath } from '../lib/mathText';
 
 interface ExamViewProps {
   exam: Exam;
@@ -380,7 +381,11 @@ export default function ExamView({ exam, user, onExamSubmit, setView }: ExamView
             {/* Question Statement */}
             <div className="space-y-2">
               <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white leading-relaxed">
-                {currentQuestion.text}
+                {shouldRenderMath(currentQuestion.text, currentQuestion.subject || exam.subject) ? (
+                  <MathRichText text={currentQuestion.text} inline />
+                ) : (
+                  currentQuestion.text
+                )}
               </h2>
             </div>
 
@@ -388,6 +393,7 @@ export default function ExamView({ exam, user, onExamSubmit, setView }: ExamView
             <div className="grid grid-cols-1 gap-3 pt-2">
               {currentQuestion.options.map((option, idx) => {
                 const isSelected = answers[currentQuestion.id] === idx;
+                const optHasMath = shouldRenderMath(option, currentQuestion.subject || exam.subject);
                 return (
                   <button
                     key={idx}
@@ -409,7 +415,7 @@ export default function ExamView({ exam, user, onExamSubmit, setView }: ExamView
                     >
                       {optionLabels[idx]}
                     </span>
-                    <span>{option}</span>
+                    <span>{optHasMath ? <MathRichText text={option} inline /> : option}</span>
                   </button>
                 );
               })}

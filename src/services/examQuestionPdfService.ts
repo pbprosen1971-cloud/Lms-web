@@ -9,6 +9,7 @@ import { collection, getDocs, query, where } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { Exam, Question } from '../types';
 import { toBengaliDigits } from '../lib/dateUtils';
+import { formatMathHtmlForPrint, hasMathMarkup } from '../lib/mathText';
 
 export type ExamPdfVersion = 'questions_only' | 'with_answers';
 
@@ -43,6 +44,10 @@ function formatMathAndContent(raw: any): string {
   if (raw === null || raw === undefined) return '';
   let str = String(raw).trim();
   if (!str) return '';
+
+  if (hasMathMarkup(str)) {
+    return formatMathHtmlForPrint(str);
+  }
 
   // 1. Escape HTML entities
   str = str.replace(/&/g, '&amp;')

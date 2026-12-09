@@ -63,6 +63,7 @@ import UpcomingExamCountdown from './UpcomingExamCountdown';
 import ModernNoticeTicker from './ModernNoticeTicker';
 import FaqSection from './FaqSection';
 import { detectQuestionSubject } from '../lib/subjectClassifier';
+import { MathRichText, shouldRenderMath } from '../lib/mathText';
 import QuestionBankPdfModal from './QuestionBankPdfModal';
 import {
   normalizeMinistryName,
@@ -2658,7 +2659,11 @@ export default function HomeView({
 
                       {/* Question Title */}
                       <h4 className="font-bold text-base sm:text-lg text-slate-900 dark:text-white leading-relaxed sm:leading-loose pt-1">
-                        {q.text}
+                        {shouldRenderMath(q.text, q.subject || practiceSubject) ? (
+                          <MathRichText text={q.text} inline />
+                        ) : (
+                          q.text
+                        )}
                       </h4>
 
                       {/* Options Grid */}
@@ -2666,6 +2671,7 @@ export default function HomeView({
                         {q.options.map((opt, optIdx) => {
                           const isCorrect = optIdx === q.correctAnswer;
                           const isSelectedByUser = selectedOpt === optIdx;
+                          const optHasMath = shouldRenderMath(opt, q.subject || practiceSubject);
 
                           if (practiceTab === 'qa') {
                             // Standard Q&A mode: Always highlight correct answer
@@ -2684,7 +2690,7 @@ export default function HomeView({
                                   }`}>
                                     {optionLabels[optIdx]}
                                   </span>
-                                  <span>{opt}</span>
+                                  <span>{optHasMath ? <MathRichText text={opt} inline /> : opt}</span>
                                 </div>
                                 {isCorrect && (
                                   <span className="text-[11px] bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 px-2.5 py-1 rounded-lg font-bold flex items-center gap-1 shrink-0 ml-2">
@@ -2719,7 +2725,7 @@ export default function HomeView({
                                   <span className="w-6 h-6 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 flex items-center justify-center text-xs font-bold shrink-0">
                                     {optionLabels[optIdx]}
                                   </span>
-                                  <span>{opt}</span>
+                                  <span>{optHasMath ? <MathRichText text={opt} inline /> : opt}</span>
                                 </div>
                                 {selectedOpt !== undefined && isCorrect && (
                                   <CheckCircle2 className="h-5 w-5 text-emerald-500 shrink-0 ml-2" />
@@ -2740,7 +2746,14 @@ export default function HomeView({
                             <Sparkles className="h-4 w-4" />
                             <span>উত্তর বিশ্লেষণ & ব্যাখ্যা:</span>
                           </p>
-                          <p className="leading-relaxed sm:leading-loose text-slate-800 dark:text-amber-100/90">{q.explanation}</p>
+                          {shouldRenderMath(q.explanation, q.subject || practiceSubject) ? (
+                            <MathRichText
+                              text={q.explanation}
+                              className="leading-relaxed sm:leading-loose text-slate-800 dark:text-amber-100/90"
+                            />
+                          ) : (
+                            <p className="leading-relaxed sm:leading-loose text-slate-800 dark:text-amber-100/90 whitespace-pre-line">{q.explanation}</p>
+                          )}
                         </div>
                       )}
                     </div>
@@ -2881,7 +2894,11 @@ export default function HomeView({
                         <span className="text-primary mr-1 bg-primary/10 px-2 py-0.5 rounded-lg text-xs font-extrabold">
                           প্রশ্ন {qIdx + 1}
                         </span>{' '}
-                        {q.text}
+                        {shouldRenderMath(q.text, q.subject) ? (
+                          <MathRichText text={q.text} inline />
+                        ) : (
+                          q.text
+                        )}
                       </h4>
                       {q.subject && (
                         <span className="text-[10px] font-bold text-slate-400 bg-slate-200/60 dark:bg-slate-800 px-2 py-0.5 rounded-md shrink-0">
@@ -2895,6 +2912,7 @@ export default function HomeView({
                       {q.options.map((opt, optIdx) => {
                         const isCorrect = optIdx === q.correctAnswer;
                         const isSelectedByUser = selectedOpt === optIdx;
+                        const optHasMath = shouldRenderMath(opt, q.subject);
 
                         if (mbPracticeTab === 'qa') {
                           // Standard QA View
@@ -2913,7 +2931,7 @@ export default function HomeView({
                                 }`}>
                                   {optionLabels[optIdx]}
                                 </span>
-                                <span>{opt}</span>
+                                <span>{optHasMath ? <MathRichText text={opt} inline /> : opt}</span>
                               </div>
                               {isCorrect && (
                                 <span className="text-[10px] bg-emerald-500 text-white px-2 py-0.5 rounded font-extrabold">
@@ -2948,7 +2966,7 @@ export default function HomeView({
                                 <span className="w-5 h-5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 flex items-center justify-center text-[10px] font-bold">
                                   {optionLabels[optIdx]}
                                 </span>
-                                <span>{opt}</span>
+                                <span>{optHasMath ? <MathRichText text={opt} inline /> : opt}</span>
                               </div>
                               {selectedOpt !== undefined && isCorrect && (
                                 <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
@@ -2969,7 +2987,14 @@ export default function HomeView({
                           <Sparkles className="h-4 w-4" />
                           <span>বিশদ সমাধান ও ব্যাখ্যা:</span>
                         </p>
-                        <p className="leading-relaxed text-slate-800 dark:text-amber-100/90">{q.explanation}</p>
+                        {shouldRenderMath(q.explanation, q.subject) ? (
+                          <MathRichText
+                            text={q.explanation}
+                            className="leading-relaxed text-slate-800 dark:text-amber-100/90"
+                          />
+                        ) : (
+                          <p className="leading-relaxed text-slate-800 dark:text-amber-100/90 whitespace-pre-line">{q.explanation}</p>
+                        )}
                       </div>
                     )}
                   </div>

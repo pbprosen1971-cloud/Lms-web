@@ -7,6 +7,7 @@ import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
 import { MinistryQuestionBank, MinistryBankQuestion } from '../types';
 import { toBengaliDigits } from '../lib/dateUtils';
+import { formatMathHtmlForPrint } from '../lib/mathText';
 
 export type QuestionBankPdfMode = 'with_answers' | 'questions_only';
 
@@ -90,7 +91,7 @@ export async function downloadQuestionBankPdf({
                 ${optLabel}
               </span>
               <span style="font-size:11.5px; line-height:1.4; word-break:break-word; flex:1; word-spacing:2px;">
-                ${escapeHtml(opt)}
+                ${formatMathHtmlForPrint(opt)}
               </span>
               <span style="font-size:10px; color:#15803d; font-weight:800; flex-shrink:0; margin-left:auto; word-spacing:1px;">✓ সঠিক উত্তর</span>
             </div>
@@ -104,7 +105,7 @@ export async function downloadQuestionBankPdf({
               ${optLabel}
             </span>
             <span style="font-size:11.5px; line-height:1.4; word-break:break-word; flex:1; word-spacing:2px;">
-              ${escapeHtml(opt)}
+              ${formatMathHtmlForPrint(opt)}
             </span>
           </div>
         `;
@@ -113,7 +114,7 @@ export async function downloadQuestionBankPdf({
       const explanationHtml = q.explanation && q.explanation.trim() ? `
         <div style="margin-top:7px; padding:7px 11px; background:#fefce8; border:1px solid #fef08a; border-radius:7px; font-size:10.5px; color:#713f12; line-height:1.45; word-spacing:2px;">
           <strong style="color:#854d0e; display:block; margin-bottom:2px; word-spacing:2px;">💡 সমাধান ও বিশদ ব্যাখ্যা:</strong>
-          <span style="word-spacing:2px;">${escapeHtml(q.explanation)}</span>
+          <span style="word-spacing:2px;">${formatMathHtmlForPrint(q.explanation)}</span>
         </div>
       ` : '';
 
@@ -121,7 +122,7 @@ export async function downloadQuestionBankPdf({
         <div class="q-item-card" style="margin-bottom:10px; padding:9px 12px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:9px; break-inside:avoid; page-break-inside:avoid; box-sizing:border-box;">
           <div style="font-size:12px; font-weight:700; color:#0f172a; margin-bottom:7px; line-height:1.45; word-break:break-word; word-spacing:2px;">
             <span style="color:#059669; font-weight:800; margin-right:5px;">${qNum}।</span>
-            <span style="word-spacing:2px;">${escapeHtml(q.text)}</span>
+            <span style="word-spacing:2px;">${formatMathHtmlForPrint(q.text)}</span>
             ${subjectBadge}
           </div>
           <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
@@ -140,7 +141,7 @@ export async function downloadQuestionBankPdf({
               ${optLabel}
             </span>
             <span style="font-size:11.5px; line-height:1.35; word-break:break-word; flex:1; word-spacing:2px;">
-              ${escapeHtml(opt)}
+              ${formatMathHtmlForPrint(opt)}
             </span>
           </div>
         `;
@@ -150,7 +151,7 @@ export async function downloadQuestionBankPdf({
         <div class="q-item-card" style="margin-bottom:8px; padding:8px 12px; background:#ffffff; border:1px solid #e2e8f0; border-radius:8px; break-inside:avoid; page-break-inside:avoid; box-sizing:border-box;">
           <div style="font-size:12px; font-weight:700; color:#0f172a; margin-bottom:6px; line-height:1.4; word-break:break-word; word-spacing:2px;">
             <span style="color:#2563eb; font-weight:800; margin-right:5px;">${qNum}।</span>
-            <span style="word-spacing:2px;">${escapeHtml(q.text)}</span>
+            <span style="word-spacing:2px;">${formatMathHtmlForPrint(q.text)}</span>
             ${subjectBadge}
           </div>
           <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">

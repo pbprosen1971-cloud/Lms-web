@@ -7,6 +7,7 @@ import React from 'react';
 import { ExamResult, Question } from '../types';
 import { toBengaliDigits, formatBengaliDateTimeSafe } from '../lib/dateUtils';
 import MedhaLogo from './MedhaLogo';
+import { MathRichText, shouldRenderMath } from '../lib/mathText';
 
 interface ResultPdfSheetProps {
   result: ExamResult;
@@ -89,7 +90,13 @@ export const ResultPdfSheet: React.FC<ResultPdfSheetProps> = ({
             >
               {toBengaliDigits(qNum)}
             </span>
-            <span>{q.text}</span>
+            <span>
+              {shouldRenderMath(q.text, q.subject) ? (
+                <MathRichText text={q.text} inline />
+              ) : (
+                q.text
+              )}
+            </span>
           </div>
 
           {/* Quick status badge */}
@@ -185,7 +192,13 @@ export const ResultPdfSheet: React.FC<ResultPdfSheetProps> = ({
                   >
                     {optionLabels[optIdx]}
                   </span>
-                  <span style={{ wordBreak: 'break-word', lineHeight: '1.45' }}>{opt}</span>
+                  <span style={{ wordBreak: 'break-word', lineHeight: '1.45' }}>
+                    {shouldRenderMath(opt, q.subject) ? (
+                      <MathRichText text={opt} inline />
+                    ) : (
+                      opt
+                    )}
+                  </span>
                 </div>
                 {badge}
               </div>
@@ -208,7 +221,11 @@ export const ResultPdfSheet: React.FC<ResultPdfSheetProps> = ({
             }}
           >
             <strong style={{ color: '#92400e', marginRight: '4px' }}>💡 ব্যাখ্যা:</strong>
-            <span>{q.explanation}</span>
+            {shouldRenderMath(q.explanation, q.subject) ? (
+              <MathRichText text={q.explanation} inline />
+            ) : (
+              <span>{q.explanation}</span>
+            )}
           </div>
         )}
       </div>

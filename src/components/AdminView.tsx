@@ -121,7 +121,7 @@ import AdminJobResultManagement from './AdminJobResultManagement';
 import AdminArticleManagement from './AdminArticleManagement';
 import AdminJobExamBatchManager from './AdminJobExamBatchManager';
 import AdminPlatformSettingsTab from './AdminPlatformSettingsTab';
-import { isMathSubject, MathRichText } from '../lib/mathText';
+import { isMathSubject, hasMathMarkup, MathRichText } from '../lib/mathText';
 
 const formatBanglaDateTime = (dateTimeStr: string) => {
   if (!dateTimeStr) return '';
@@ -2073,6 +2073,54 @@ export default function AdminView({
     });
   }, [students, searchQuery, userSortOption]);
 
+  // Admin-only verification for exporting sensitive email list
+  const isVerifiedAdmin = useMemo(() => {
+    const currentEmail = (currentUser?.email || '').toLowerCase().trim();
+    const authEmail = (auth.currentUser?.email || '').toLowerCase().trim();
+    return (
+      currentEmail === PRIMARY_ADMIN_EMAIL ||
+      authEmail === PRIMARY_ADMIN_EMAIL
+    );
+  }, [currentUser, hasActiveFirebaseAuth]);
+
+  const handleDownloadEmailsCsv = () => {
+    if (!isVerifiedAdmin) return;
+
+    const seen = new Set<string>();
+    const uniqueEmails: string[] = [];
+
+    students.forEach((stud) => {
+      const rawEmail = String(stud.email || '').trim();
+      const lowerEmail = rawEmail.toLowerCase();
+      if (!rawEmail || !rawEmail.includes('@') || seen.has(lowerEmail)) return;
+      seen.add(lowerEmail);
+      uniqueEmails.push(rawEmail);
+    });
+
+    if (uniqueEmails.length === 0) {
+      alert('ডাউনলোড করার জন্য কোনো ইমেইল পাওয়া যায়নি।');
+      return;
+    }
+
+    const escapeCsvField = (val: string) => {
+      if (/[",\r\n]/.test(val)) {
+        return `"${val.replace(/"/g, '""')}"`;
+      }
+      return val;
+    };
+
+    const csvContent = ['email', ...uniqueEmails.map(escapeCsvField)].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `all-emails-${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
   // Handle deleting a student
   const handleDeleteStudent = async (id: string, email: string) => {
     setDeletedMockEmails(prev => [...prev, email]);
@@ -2985,7 +3033,24 @@ export default function AdminView({
                         </div>
                       </th>
                       <th className="p-3">শিক্ষা প্রতিষ্ঠান</th>
-                      <th className="p-3">ইমেইল</th>
+                      <th className="p-3">
+                        <div className="flex items-center gap-1.5">
+                          <span>ইমেইল</span>
+                          {isVerifiedAdmin && (
+                            <button
+                              type="button"
+                              onClick={handleDownloadEmailsCsv}
+                              disabled={students.length === 0}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+                              title="সকল ইমেইল CSV ডাউনলোড করুন (শুধুমাত্র এডমিন)"
+                              aria-label="সকল ইমেইল CSV ডাউনলোড করুন"
+                            >
+                              <Download className="h-3 w-3 shrink-0" />
+                              <span>CSV</span>
+                            </button>
+                          )}
+                        </div>
+                      </th>
                       <th className="p-3">ফোন নম্বর</th>
                       <th className="p-3 text-center">মেম্বারশিপ (মেয়াদ)</th>
                       <th className="p-3 text-center">মোট কুইজ</th>
@@ -4543,6 +4608,8 @@ export default function AdminView({
                                   const qIsMath = isMathSubject(
                                     q.subject || selectedUpcomingExamForQuestions.subject
                                   );
+                                  const textHasMath = qIsMath || hasMathMarkup(q.text);
+                                  const explHasMath = qIsMath || hasMathMarkup(q.explanation);
                                   return (
                                     <>
                                       <div className="flex items-center gap-2 flex-wrap">
@@ -4554,7 +4621,7 @@ export default function AdminView({
                                         </span>
                                       </div>
 
-                                      {qIsMath ? (
+                                      {textHasMath ? (
                                         <MathRichText
                                           text={q.text}
                                           className="font-extrabold text-xs text-slate-900 dark:text-white leading-relaxed"
@@ -4568,6 +4635,7 @@ export default function AdminView({
                                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
                                         {q.options.map((opt, oIdx) => {
                                           const isCorrect = q.correctAnswer === oIdx;
+                                          const optHasMath = qIsMath || hasMathMarkup(opt);
                                           return (
                                             <div
                                               key={oIdx}
@@ -4585,7 +4653,7 @@ export default function AdminView({
                                                 {oIdx === 0 ? 'ক' : oIdx === 1 ? 'খ' : oIdx === 2 ? 'গ' : 'ঘ'}
                                               </span>
                                               <span className="break-words flex-1">
-                                                {qIsMath ? <MathRichText text={opt} inline /> : opt}
+                                                {optHasMath ? <MathRichText text={opt} inline /> : opt}
                                               </span>
                                               {isCorrect && (
                                                 <Check className="h-3.5 w-3.5 text-emerald-600 ml-auto shrink-0" />
@@ -4598,7 +4666,7 @@ export default function AdminView({
                                       {q.explanation && (
                                         <div className="mt-2 p-2.5 bg-slate-50 dark:bg-slate-950 rounded-xl text-[11px] text-slate-600 dark:text-slate-400 border border-slate-100 dark:border-slate-900">
                                           <strong className="text-slate-800 dark:text-slate-200">সমাধান / ব্যাখ্যা:</strong>{' '}
-                                          {qIsMath ? (
+                                          {explHasMath ? (
                                             <MathRichText text={q.explanation} className="mt-1 leading-relaxed" />
                                           ) : (
                                             q.explanation

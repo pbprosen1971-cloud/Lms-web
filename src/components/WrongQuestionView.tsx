@@ -29,6 +29,7 @@ import {
   subscribeToUserWrongQuestions,
   updateWrongQuestionPracticeStatus
 } from '../services/firestoreService';
+import { MathRichText, shouldRenderMath } from '../lib/mathText';
 
 interface WrongQuestionViewProps {
   user: UserProfile;
@@ -337,7 +338,11 @@ export default function WrongQuestionView({ user, setView, onExamSubmit }: Wrong
           </div>
 
           <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white leading-relaxed">
-            {currentQ.questionText}
+            {shouldRenderMath(currentQ.questionText, currentQ.subject) ? (
+              <MathRichText text={currentQ.questionText} inline />
+            ) : (
+              currentQ.questionText
+            )}
           </h2>
 
           {/* Options */}
@@ -345,6 +350,7 @@ export default function WrongQuestionView({ user, setView, onExamSubmit }: Wrong
             {currentQ.options.map((opt, optIdx) => {
               const isSelected = practiceSelectedAns === optIdx;
               const isCorrect = optIdx === currentQ.correctAnswer;
+              const optHasMath = shouldRenderMath(opt, currentQ.subject);
 
               let btnStyle = 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800';
 
@@ -367,7 +373,7 @@ export default function WrongQuestionView({ user, setView, onExamSubmit }: Wrong
                     <span className="w-6 h-6 rounded-full border border-current flex items-center justify-center text-xs font-bold shrink-0">
                       {optionLabels[optIdx]}
                     </span>
-                    <span>{opt}</span>
+                    <span>{optHasMath ? <MathRichText text={opt} inline /> : opt}</span>
                   </div>
                   {practiceRevealed && isCorrect && <Check className="h-5 w-5 text-emerald-600 shrink-0" />}
                   {practiceRevealed && isSelected && !isCorrect && <XCircle className="h-5 w-5 text-rose-600 shrink-0" />}
@@ -379,10 +385,18 @@ export default function WrongQuestionView({ user, setView, onExamSubmit }: Wrong
           {/* Explanation reveal */}
           {practiceRevealed && (
             <div className="p-4 bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900/40 rounded-xl space-y-2 animate-fadeIn">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between flex-wrap gap-2">
                 <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
-                  <CheckCircle2 className="h-4 w-4" />
-                  সঠিক উত্তর: {optionLabels[currentQ.correctAnswer]} ({currentQ.options[currentQ.correctAnswer]})
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  <span>
+                    সঠিক উত্তর: {optionLabels[currentQ.correctAnswer]} (
+                    {shouldRenderMath(currentQ.options[currentQ.correctAnswer], currentQ.subject) ? (
+                      <MathRichText text={currentQ.options[currentQ.correctAnswer]} inline />
+                    ) : (
+                      currentQ.options[currentQ.correctAnswer]
+                    )}
+                    )
+                  </span>
                 </span>
                 {practiceSelectedAns === currentQ.correctAnswer ? (
                   <span className="text-xs font-bold text-emerald-700 bg-emerald-100 dark:bg-emerald-900/50 px-2 py-0.5 rounded">
@@ -395,9 +409,14 @@ export default function WrongQuestionView({ user, setView, onExamSubmit }: Wrong
                 )}
               </div>
               {currentQ.explanation && (
-                <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed pt-1">
-                  <strong>ব্যাখ্যা:</strong> {currentQ.explanation}
-                </p>
+                <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed pt-1">
+                  <strong>ব্যাখ্যা:</strong>{' '}
+                  {shouldRenderMath(currentQ.explanation, currentQ.subject) ? (
+                    <MathRichText text={currentQ.explanation} className="mt-1 leading-relaxed" />
+                  ) : (
+                    currentQ.explanation
+                  )}
+                </div>
               )}
             </div>
           )}
@@ -528,12 +547,17 @@ export default function WrongQuestionView({ user, setView, onExamSubmit }: Wrong
             </div>
 
             <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white leading-relaxed">
-              {currentQ.questionText}
+              {shouldRenderMath(currentQ.questionText, currentQ.subject) ? (
+                <MathRichText text={currentQ.questionText} inline />
+              ) : (
+                currentQ.questionText
+              )}
             </h2>
 
             <div className="grid grid-cols-1 gap-3 pt-2">
               {currentQ.options.map((opt, optIdx) => {
                 const isSelected = examAnswers[currentQ.questionId] === optIdx;
+                const optHasMath = shouldRenderMath(opt, currentQ.subject);
 
                 return (
                   <button
@@ -555,7 +579,7 @@ export default function WrongQuestionView({ user, setView, onExamSubmit }: Wrong
                     >
                       {optionLabels[optIdx]}
                     </span>
-                    <span>{opt}</span>
+                    <span>{optHasMath ? <MathRichText text={opt} inline /> : opt}</span>
                   </button>
                 );
               })}
@@ -841,13 +865,18 @@ export default function WrongQuestionView({ user, setView, onExamSubmit }: Wrong
               </div>
 
               <h4 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white leading-relaxed">
-                {item.questionText}
+                {shouldRenderMath(item.questionText, item.subject) ? (
+                  <MathRichText text={item.questionText} inline />
+                ) : (
+                  item.questionText
+                )}
               </h4>
 
               {/* Options mini view */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-xs">
                 {item.options.map((opt, optIdx) => {
                   const isRight = optIdx === item.correctAnswer;
+                  const optHasMath = shouldRenderMath(opt, item.subject);
                   return (
                     <div
                       key={optIdx}
@@ -861,7 +890,7 @@ export default function WrongQuestionView({ user, setView, onExamSubmit }: Wrong
                         <span className="w-5 h-5 rounded-full border border-current flex items-center justify-center text-[10px] font-bold">
                           {optionLabels[optIdx]}
                         </span>
-                        <span>{opt}</span>
+                        <span>{optHasMath ? <MathRichText text={opt} inline /> : opt}</span>
                       </div>
                       {isRight && <Check className="h-4 w-4 text-emerald-600 shrink-0" />}
                     </div>
@@ -872,7 +901,11 @@ export default function WrongQuestionView({ user, setView, onExamSubmit }: Wrong
               {item.explanation && (
                 <div className="p-3 bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-100 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300">
                   <strong className="text-primary block mb-0.5">সঠিক উত্তর ও ব্যাখ্যা:</strong>
-                  {item.explanation}
+                  {shouldRenderMath(item.explanation, item.subject) ? (
+                    <MathRichText text={item.explanation} className="leading-relaxed" />
+                  ) : (
+                    item.explanation
+                  )}
                 </div>
               )}
             </div>

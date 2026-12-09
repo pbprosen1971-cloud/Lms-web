@@ -75,6 +75,7 @@ import { toBengaliDigits, formatBengaliDateTimeSafe } from '../lib/dateUtils';
 import { auth } from '../lib/firebase';
 import { UserProfile, MinistryQuestionBank, MinistryBankQuestion } from '../types';
 import QuestionBankPdfModal from './QuestionBankPdfModal';
+import { MathRichText, shouldRenderMath } from '../lib/mathText';
 
 interface AdminQuestionBankViewProps {
   currentUser?: UserProfile | null;
@@ -2022,19 +2023,75 @@ export const AdminQuestionBankView: React.FC<AdminQuestionBankViewProps> = ({
                                 {toBengaliDigits(row.serial)}
                               </td>
                               <td className="p-2.5 font-medium text-slate-900 dark:text-white leading-relaxed">
-                                {row.question || <span className="text-rose-500 italic">ফাঁকা</span>}
+                                {row.question ? (
+                                  shouldRenderMath(row.question, row.subject) ? (
+                                    <MathRichText text={row.question} inline />
+                                  ) : (
+                                    row.question
+                                  )
+                                ) : (
+                                  <span className="text-rose-500 italic">ফাঁকা</span>
+                                )}
                               </td>
-                              <td className="p-2.5 text-slate-600 dark:text-slate-400">{row.optionA || <span className="text-rose-500 italic">-</span>}</td>
-                              <td className="p-2.5 text-slate-600 dark:text-slate-400">{row.optionB || <span className="text-rose-500 italic">-</span>}</td>
-                              <td className="p-2.5 text-slate-600 dark:text-slate-400">{row.optionC || <span className="text-rose-500 italic">-</span>}</td>
-                              <td className="p-2.5 text-slate-600 dark:text-slate-400">{row.optionD || <span className="text-rose-500 italic">-</span>}</td>
+                              <td className="p-2.5 text-slate-600 dark:text-slate-400">
+                                {row.optionA ? (
+                                  shouldRenderMath(row.optionA, row.subject) ? (
+                                    <MathRichText text={row.optionA} inline />
+                                  ) : (
+                                    row.optionA
+                                  )
+                                ) : (
+                                  <span className="text-rose-500 italic">-</span>
+                                )}
+                              </td>
+                              <td className="p-2.5 text-slate-600 dark:text-slate-400">
+                                {row.optionB ? (
+                                  shouldRenderMath(row.optionB, row.subject) ? (
+                                    <MathRichText text={row.optionB} inline />
+                                  ) : (
+                                    row.optionB
+                                  )
+                                ) : (
+                                  <span className="text-rose-500 italic">-</span>
+                                )}
+                              </td>
+                              <td className="p-2.5 text-slate-600 dark:text-slate-400">
+                                {row.optionC ? (
+                                  shouldRenderMath(row.optionC, row.subject) ? (
+                                    <MathRichText text={row.optionC} inline />
+                                  ) : (
+                                    row.optionC
+                                  )
+                                ) : (
+                                  <span className="text-rose-500 italic">-</span>
+                                )}
+                              </td>
+                              <td className="p-2.5 text-slate-600 dark:text-slate-400">
+                                {row.optionD ? (
+                                  shouldRenderMath(row.optionD, row.subject) ? (
+                                    <MathRichText text={row.optionD} inline />
+                                  ) : (
+                                    row.optionD
+                                  )
+                                ) : (
+                                  <span className="text-rose-500 italic">-</span>
+                                )}
+                              </td>
                               <td className="p-2.5 text-center">
                                 <span className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-200 font-extrabold text-xs">
                                   {row.correctAnswerBengali}
                                 </span>
                               </td>
-                              <td className="p-2.5 text-slate-500 dark:text-slate-400 truncate max-w-[120px]" title={row.explanation}>
-                                {row.explanation || '-'}
+                              <td className="p-2.5 text-slate-500 dark:text-slate-400 max-w-[180px]" title={row.explanation}>
+                                {row.explanation ? (
+                                  shouldRenderMath(row.explanation, row.subject) ? (
+                                    <MathRichText text={row.explanation} inline />
+                                  ) : (
+                                    <span className="truncate block">{row.explanation}</span>
+                                  )
+                                ) : (
+                                  '-'
+                                )}
                               </td>
                               <td className="p-2.5 text-center">
                                 {row.isValid ? (
@@ -2557,9 +2614,16 @@ export const AdminQuestionBankView: React.FC<AdminQuestionBankViewProps> = ({
                       </div>
 
                       {/* Question Text */}
-                      <p className="text-sm font-bold text-slate-900 dark:text-white leading-relaxed">
-                        {q.question}
-                      </p>
+                      {shouldRenderMath(q.question, q.subject) ? (
+                        <MathRichText
+                          text={q.question}
+                          className="text-sm font-bold text-slate-900 dark:text-white leading-relaxed"
+                        />
+                      ) : (
+                        <p className="text-sm font-bold text-slate-900 dark:text-white leading-relaxed">
+                          {q.question}
+                        </p>
+                      )}
 
                       {/* Options Grid */}
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 pt-1 text-xs">
@@ -2584,7 +2648,13 @@ export const AdminQuestionBankView: React.FC<AdminQuestionBankViewProps> = ({
                               }`}>
                                 {opt.label}
                               </span>
-                              <span className="break-words flex-1">{opt.text}</span>
+                              <span className="break-words flex-1">
+                                {shouldRenderMath(opt.text, q.subject) ? (
+                                  <MathRichText text={opt.text} inline />
+                                ) : (
+                                  opt.text
+                                )}
+                              </span>
                               {isCorrect && <Check className="h-3.5 w-3.5 text-emerald-600 ml-auto shrink-0" />}
                             </div>
                           );
@@ -2595,7 +2665,11 @@ export const AdminQuestionBankView: React.FC<AdminQuestionBankViewProps> = ({
                       {q.explanation && (
                         <div className="p-2.5 bg-slate-50/70 dark:bg-slate-900/40 rounded-xl text-[11px] text-slate-600 dark:text-slate-400 border border-slate-100 dark:border-slate-800">
                           <span className="font-bold text-slate-800 dark:text-slate-200">ব্যাখ্যা: </span>
-                          <span>{q.explanation}</span>
+                          {shouldRenderMath(q.explanation, q.subject) ? (
+                            <MathRichText text={q.explanation} className="mt-1 leading-relaxed" />
+                          ) : (
+                            <span>{q.explanation}</span>
+                          )}
                         </div>
                       )}
                     </div>
@@ -2676,9 +2750,16 @@ export const AdminQuestionBankView: React.FC<AdminQuestionBankViewProps> = ({
 
               <div className="p-4 bg-slate-50 dark:bg-slate-900 rounded-2xl space-y-1 border border-slate-200/60 dark:border-slate-800">
                 <span className="text-[11px] font-bold text-slate-400">প্রশ্ন:</span>
-                <p className="text-sm font-black text-slate-900 dark:text-white leading-relaxed">
-                  {viewingQuestion.question}
-                </p>
+                {shouldRenderMath(viewingQuestion.question, viewingQuestion.subject) ? (
+                  <MathRichText
+                    text={viewingQuestion.question}
+                    className="text-sm font-black text-slate-900 dark:text-white leading-relaxed"
+                  />
+                ) : (
+                  <p className="text-sm font-black text-slate-900 dark:text-white leading-relaxed">
+                    {viewingQuestion.question}
+                  </p>
+                )}
               </div>
 
               <div className="space-y-2">
@@ -2706,7 +2787,13 @@ export const AdminQuestionBankView: React.FC<AdminQuestionBankViewProps> = ({
                         }`}>
                           {opt.label}
                         </span>
-                        <span>{opt.text}</span>
+                        <span>
+                          {shouldRenderMath(opt.text, viewingQuestion.subject) ? (
+                            <MathRichText text={opt.text} inline />
+                          ) : (
+                            opt.text
+                          )}
+                        </span>
                         {isCorrect && <CheckCircle2 className="h-4 w-4 text-emerald-600 ml-auto shrink-0" />}
                       </div>
                     );
@@ -2717,9 +2804,16 @@ export const AdminQuestionBankView: React.FC<AdminQuestionBankViewProps> = ({
               {viewingQuestion.explanation && (
                 <div className="p-4 bg-amber-50/50 dark:bg-amber-950/30 rounded-2xl border border-amber-200/60 dark:border-amber-900/40 space-y-1">
                   <span className="text-[11px] font-bold text-amber-800 dark:text-amber-300">বিশদ ব্যাখ্যা:</span>
-                  <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed font-medium">
-                    {viewingQuestion.explanation}
-                  </p>
+                  {shouldRenderMath(viewingQuestion.explanation, viewingQuestion.subject) ? (
+                    <MathRichText
+                      text={viewingQuestion.explanation}
+                      className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed font-medium"
+                    />
+                  ) : (
+                    <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed font-medium">
+                      {viewingQuestion.explanation}
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -3376,9 +3470,16 @@ export const AdminQuestionBankView: React.FC<AdminQuestionBankViewProps> = ({
                       <span className="font-mono text-xs font-black text-primary px-2 py-0.5 rounded-md bg-primary/10">
                         #{toBengaliDigits(idx + 1)}
                       </span>
-                      <p className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white flex-1">
-                        {q.text}
-                      </p>
+                      {shouldRenderMath(q.text, q.subject) ? (
+                        <MathRichText
+                          text={q.text}
+                          className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white flex-1 leading-relaxed"
+                        />
+                      ) : (
+                        <p className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white flex-1">
+                          {q.text}
+                        </p>
+                      )}
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
@@ -3399,7 +3500,13 @@ export const AdminQuestionBankView: React.FC<AdminQuestionBankViewProps> = ({
                             }`}>
                               {letter}
                             </span>
-                            <span className="flex-1">{opt}</span>
+                            <span className="flex-1">
+                              {shouldRenderMath(opt, q.subject) ? (
+                                <MathRichText text={opt} inline />
+                              ) : (
+                                opt
+                              )}
+                            </span>
                             {isCorrect && <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />}
                           </div>
                         );
@@ -3408,7 +3515,12 @@ export const AdminQuestionBankView: React.FC<AdminQuestionBankViewProps> = ({
 
                     {q.explanation && (
                       <div className="p-2.5 bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/60 dark:border-amber-900/40 rounded-xl text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
-                        <strong className="text-amber-700 dark:text-amber-300">ব্যাখ্যা:</strong> {q.explanation}
+                        <strong className="text-amber-700 dark:text-amber-300">ব্যাখ্যা:</strong>{' '}
+                        {shouldRenderMath(q.explanation, q.subject) ? (
+                          <MathRichText text={q.explanation} className="mt-1 leading-relaxed" />
+                        ) : (
+                          q.explanation
+                        )}
                       </div>
                     )}
                   </div>

@@ -22,6 +22,7 @@ import {
 import { Question } from '../types';
 import { fetchDailyChallengeQuestion } from '../services/firestoreService';
 import confetti from 'canvas-confetti';
+import { MathRichText, shouldRenderMath } from '../lib/mathText';
 
 interface DailyChallengeWidgetProps {
   onStartExam?: (examId?: string) => void;
@@ -345,9 +346,16 @@ export const DailyChallengeWidget: React.FC<DailyChallengeWidgetProps> = ({
             <span className="text-[11px] font-extrabold text-emerald-400 tracking-wider uppercase">
               আজকের প্রশ্ন:
             </span>
-            <p className="text-base sm:text-lg font-bold text-white leading-relaxed">
-              {question.text}
-            </p>
+            {shouldRenderMath(question.text, question.subject) ? (
+              <MathRichText
+                text={question.text}
+                className="text-base sm:text-lg font-bold text-white leading-relaxed"
+              />
+            ) : (
+              <p className="text-base sm:text-lg font-bold text-white leading-relaxed">
+                {question.text}
+              </p>
+            )}
           </div>
 
           {/* Options List */}
@@ -391,7 +399,11 @@ export const DailyChallengeWidget: React.FC<DailyChallengeWidgetProps> = ({
                       {optionPrefixes[idx] || idx + 1}
                     </span>
                     <span className="font-semibold text-slate-100 group-hover:text-white">
-                      {optionText}
+                      {shouldRenderMath(optionText, question.subject) ? (
+                        <MathRichText text={optionText} inline />
+                      ) : (
+                        optionText
+                      )}
                     </span>
                   </span>
 
@@ -447,7 +459,12 @@ export const DailyChallengeWidget: React.FC<DailyChallengeWidgetProps> = ({
                   <p className="text-rose-100/90 text-xs sm:text-sm leading-relaxed">
                     সঠিক উত্তরটি হলো:{' '}
                     <span className="font-bold text-white bg-emerald-900/60 px-2 py-0.5 rounded border border-emerald-500/30">
-                      {optionPrefixes[question.correctAnswer]}) {question.options[question.correctAnswer]}
+                      {optionPrefixes[question.correctAnswer]}){' '}
+                      {shouldRenderMath(question.options[question.correctAnswer], question.subject) ? (
+                        <MathRichText text={question.options[question.correctAnswer]} inline />
+                      ) : (
+                        question.options[question.correctAnswer]
+                      )}
                     </span>
                   </p>
                 </div>
@@ -459,7 +476,11 @@ export const DailyChallengeWidget: React.FC<DailyChallengeWidgetProps> = ({
                   <span className="font-bold text-emerald-400 flex items-center gap-1 mb-1">
                     <BookOpen className="h-3.5 w-3.5" /> ব্যাখ্যা:
                   </span>
-                  <p>{question.explanation}</p>
+                  {shouldRenderMath(question.explanation, question.subject) ? (
+                    <MathRichText text={question.explanation} className="leading-relaxed" />
+                  ) : (
+                    <p className="whitespace-pre-line">{question.explanation}</p>
+                  )}
                 </div>
               )}
             </div>
