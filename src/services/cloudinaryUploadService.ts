@@ -33,6 +33,7 @@ export interface UploadOptions {
   preserveAspectRatio?: boolean;
   maxWidth?: number;
   maxHeight?: number;
+  skipCompression?: boolean;
 }
 
 /**
@@ -85,25 +86,27 @@ export async function uploadImageToCloudinary(
 
   // 4. Client-side compression before sending to network
   let payloadBlob = blob;
-  try {
-    if (options?.preserveAspectRatio) {
-      const bannerCompressed = await resizeAndCompressBanner(
-        blob,
-        options.maxWidth || 1280,
-        options.maxHeight || 720,
-        0.85
-      );
-      payloadBlob = bannerCompressed.blob;
-    } else {
-      const compressed = await resizeAndCompressTo512(blob, {
-        targetWidth: 512,
-        targetHeight: 512,
-        quality: 0.85,
-      });
-      payloadBlob = compressed.blob;
+  if (!options?.skipCompression) {
+    try {
+      if (options?.preserveAspectRatio) {
+        const bannerCompressed = await resizeAndCompressBanner(
+          blob,
+          options.maxWidth || 1280,
+          options.maxHeight || 720,
+          0.85
+        );
+        payloadBlob = bannerCompressed.blob;
+      } else {
+        const compressed = await resizeAndCompressTo512(blob, {
+          targetWidth: 512,
+          targetHeight: 512,
+          quality: 0.85,
+        });
+        payloadBlob = compressed.blob;
+      }
+    } catch (compErr) {
+      console.warn('Pre-upload client compression warning (fallback to original blob):', compErr);
     }
-  } catch (compErr) {
-    console.warn('Pre-upload client compression warning (fallback to original blob):', compErr);
   }
 
   // 5. Construct FormData for Cloudinary Upload

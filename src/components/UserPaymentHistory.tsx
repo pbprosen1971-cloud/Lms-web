@@ -32,7 +32,8 @@ const METHOD_LABELS: Record<PaymentMethodType, { name: string; color: string; bg
   bkash: { name: 'বিকাশ (bKash)', color: 'text-[#D12053]', bg: 'bg-[#D12053]/10' },
   nagad: { name: 'নগদ (Nagad)', color: 'text-[#F26222]', bg: 'bg-[#F26222]/10' },
   upay: { name: 'উপায় (Upay)', color: 'text-[#005EA6]', bg: 'bg-[#005EA6]/10' },
-  rocket: { name: 'রকেট (Rocket)', color: 'text-[#8C3494]', bg: 'bg-[#8C3494]/10' }
+  rocket: { name: 'রকেট (Rocket)', color: 'text-[#8C3494]', bg: 'bg-[#8C3494]/10' },
+  bangla_qr: { name: 'বাংলা QR (Bangla QR)', color: 'text-[#006A4E]', bg: 'bg-[#006A4E]/10' }
 };
 
 export default function UserPaymentHistory({
@@ -167,21 +168,27 @@ export default function UserPaymentHistory({
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3 text-xs text-slate-600 dark:text-slate-400 pt-2.5 border-t border-slate-200/70 dark:border-slate-800">
                   <div className="flex items-center justify-between sm:justify-start gap-1.5 bg-white/70 dark:bg-slate-800/60 px-2.5 py-1.5 rounded-lg border border-slate-200/60 dark:border-slate-700/60">
                     <span className="text-[11px] text-slate-400 font-medium">TrxID:</span>
-                    <div className="flex items-center gap-1">
-                      <span className="font-mono font-bold text-slate-800 dark:text-slate-200 text-xs">{req.transactionId}</span>
-                      <button
-                        type="button"
-                        onClick={() => handleCopyTrx(req.transactionId)}
-                        className="p-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded transition-colors text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-                        title="কপি করুন"
-                      >
-                        {copiedTrx === req.transactionId ? (
-                          <Check className="h-3 w-3 text-emerald-500" />
-                        ) : (
-                          <Copy className="h-3 w-3" />
-                        )}
-                      </button>
-                    </div>
+                    {req.paymentMethod === 'bangla_qr' && req.transactionId?.startsWith('BQR-') ? (
+                      <span className="font-bold text-emerald-700 dark:text-emerald-300 text-[11px]">
+                        QR পেমেন্ট
+                      </span>
+                    ) : (
+                      <div className="flex items-center gap-1">
+                        <span className="font-mono font-bold text-slate-800 dark:text-slate-200 text-xs">{req.transactionId}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyTrx(req.transactionId)}
+                          className="p-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded transition-colors text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                          title="কপি করুন"
+                        >
+                          {copiedTrx === req.transactionId ? (
+                            <Check className="h-3 w-3 text-emerald-500" />
+                          ) : (
+                            <Copy className="h-3 w-3" />
+                          )}
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex items-center justify-between sm:justify-start gap-1.5 bg-white/70 dark:bg-slate-800/60 px-2.5 py-1.5 rounded-lg border border-slate-200/60 dark:border-slate-700/60">

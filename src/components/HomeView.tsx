@@ -73,6 +73,7 @@ import {
 import { ExamGridSkeleton, Skeleton } from './SkeletonLoader';
 import Leaderboard from './Leaderboard';
 import OngoingCourseBannerCarousel from './OngoingCourseBannerCarousel';
+import { getDoptorByName } from '../lib/doptorUtils';
 
 const formatBanglaDateTime = (dateTimeStr: string) => {
   if (!dateTimeStr) return '';
@@ -1406,7 +1407,7 @@ export default function HomeView({
           </div>
 
           {/* 2. দপ্তর ক্যাটাগরি (BCS, Bank, 11th - 20th Grade Job) */}
-          <div className="space-y-4 pt-2">
+          <div id="doptor-categories" className="space-y-4 pt-2 scroll-mt-24">
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -1422,15 +1423,21 @@ export default function HomeView({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
               {doptorCategories.map((subject) => {
+                const doptorCfg = getDoptorByName(subject.subject);
                 return (
                   <div
                     key={subject.subject}
+                    id={doptorCfg ? `doptor-card-${doptorCfg.viewKey}` : undefined}
                     onClick={() => {
-                      setPracticeSubject(subject.subject);
-                      setInteractiveAnswers({});
-                      setPracticeSearch('');
+                      if (doptorCfg) {
+                        setView(doptorCfg.viewKey);
+                      } else {
+                        setPracticeSubject(subject.subject);
+                        setInteractiveAnswers({});
+                        setPracticeSearch('');
+                      }
                     }}
-                    className="group relative cursor-pointer rounded-2xl p-4 sm:p-5 border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 text-left transition-all duration-300 transform hover:-translate-y-1 hover:shadow-xl hover:border-amber-500/60 flex items-center justify-between gap-4 select-none outline-none focus:outline-none"
+                    className="group relative cursor-pointer rounded-2xl p-4 sm:p-5 border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 text-left transition-all duration-300 transform hover:-translate-y-1 hover:shadow-xl hover:border-amber-500/60 flex items-center justify-between gap-4 select-none outline-none focus:outline-none scroll-mt-28"
                   >
                     <div className="flex items-center gap-3.5">
                       <div

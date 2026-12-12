@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { scrollPageToTopInstant } from './lib/scrollUtils';
 import Navbar from './components/Navbar';
@@ -33,6 +33,8 @@ import JobExamBatchView from './components/JobExamBatchView';
 import NotificationPromptBanner from './components/NotificationPromptBanner';
 import FaqSection from './components/FaqSection';
 import BreadcrumbNav, { BreadcrumbItem } from './components/BreadcrumbNav';
+import DoptorPageView from './components/DoptorPageView';
+import { getDoptorByPath, getDoptorByView } from './lib/doptorUtils';
 import { Wrench, Phone, Mail, LogIn, LogOut, ShieldAlert } from 'lucide-react';
 import MedhaLogo from './components/MedhaLogo';
 import WelcomePopupModal from './components/WelcomePopupModal';
@@ -147,6 +149,8 @@ const pathToView = (pathname: string): string => {
   if (p === '/about' || p === '/about-us' || p === '/aboutus') return 'about-us';
   if (p === '/contact' || p === '/contact-us' || p === '/contactus' || p === '/contract-us') return 'contact-us';
   if (p === '/faq' || p === '/faqs') return 'faq';
+  const doptorFromPath = getDoptorByPath(p);
+  if (doptorFromPath) return doptorFromPath.viewKey;
   return 'home';
 };
 
@@ -201,8 +205,11 @@ const viewToPath = (view: string, slug?: string): string => {
     case 'faq':
       return '/faq';
     case 'home':
-    default:
       return '/';
+    default: {
+      const doptorFromView = getDoptorByView(view);
+      return doptorFromView ? doptorFromView.routePath : '/';
+    }
   }
 };
 
@@ -224,6 +231,8 @@ export default function App() {
     }
   });
   const prevScrollViewRef = useRef<string | null>(null);
+  const pendingHomeAnchorRef = useRef<string | null>(null);
+  const skipNextScrollToTopRef = useRef<boolean>(false);
 
   useEffect(() => {
     try {
@@ -1292,14 +1301,90 @@ export default function App() {
       setSelectedJobResultSlug(qp.trim());
     }
 
-    setCurrentView((prev) => (prev === matchedView ? prev : matchedView));
+    const activeBeforeSync = prevScrollViewRef.current;
+    if (matchedView === 'home' && activeBeforeSync && getDoptorByView(activeBeforeSync) && !pendingHomeAnchorRef.current) {
+      pendingHomeAnchorRef.current = `doptor-card-${activeBeforeSync}`;
+      skipNextScrollToTopRef.current = true;
+    }
+
+    setCurrentView((prev) => {
+      if (prev !== matchedView && matchedView === 'home' && getDoptorByView(prev) && !pendingHomeAnchorRef.current) {
+        pendingHomeAnchorRef.current = `doptor-card-${prev}`;
+        skipNextScrollToTopRef.current = true;
+      }
+      return prev === matchedView ? prev : matchedView;
+    });
   }, [location.pathname, location.search, user, selectedExam, selectedResult, exams, navigate]);
+
+  // Synchronously position viewport right at the Doptor category list before paint (no scroll animation or header flash)
+  useLayoutEffect(() => {
+    if (currentView !== 'home') return;
+    const anchorId = pendingHomeAnchorRef.current;
+    if (!anchorId) return;
+
+    const isAtHomePath = location.pathname === '/' && !location.hash;
+    if (isAtHomePath) {
+      pendingHomeAnchorRef.current = null;
+    }
+    skipNextScrollToTopRef.current = true;
+
+    const snapInstantToDoptorList = () => {
+      const listEl = document.getElementById('doptor-categories');
+      const cardEl = document.getElementById(anchorId);
+      const targetEl = listEl || cardEl;
+      if (!targetEl) return;
+
+      let targetTop = 0;
+      if (listEl) {
+        const listRect = listEl.getBoundingClientRect();
+        const availableH = window.innerHeight - 96;
+        if (!cardEl || listRect.height <= availableH) {
+          targetTop = Math.max(0, Math.round(window.scrollY + listRect.top - 84));
+        } else {
+          const cardRect = cardEl.getBoundingClientRect();
+          targetTop = Math.max(
+            0,
+            Math.round(window.scrollY + cardRect.top - window.innerHeight / 2 + cardRect.height / 2)
+          );
+        }
+      } else if (cardEl) {
+        const cardRect = cardEl.getBoundingClientRect();
+        targetTop = Math.max(
+          0,
+          Math.round(window.scrollY + cardRect.top - window.innerHeight / 2 + cardRect.height / 2)
+        );
+      }
+
+      window.scrollTo({ top: targetTop, left: 0, behavior: 'instant' as ScrollBehavior });
+      document.documentElement.scrollTop = targetTop;
+      document.body.scrollTop = targetTop;
+    };
+
+    snapInstantToDoptorList();
+    const rafId = requestAnimationFrame(snapInstantToDoptorList);
+    return () => cancelAnimationFrame(rafId);
+  }, [currentView, location.pathname, location.hash]);
 
   // Automatically scroll to the top or designated section on every page/view or route change
   useEffect(() => {
     const prevView = prevScrollViewRef.current;
     const isSameViewNavigation = prevView !== null && prevView === currentView;
     prevScrollViewRef.current = currentView;
+
+    if (pendingHomeAnchorRef.current) {
+      return;
+    }
+
+    if (skipNextScrollToTopRef.current) {
+      if (currentView === 'home' && location.pathname === '/' && !location.hash) {
+        skipNextScrollToTopRef.current = false;
+      }
+      return;
+    }
+
+    if (prevView && getDoptorByView(prevView) && currentView === 'home') {
+      return;
+    }
 
     // Preserve in-page modal scroll only when already inside study-materials, job-exam-batch, or inspecting a specific result slug
     if (isSameViewNavigation) {
@@ -1334,13 +1419,16 @@ export default function App() {
       return () => clearTimeout(timer);
     }
 
-    // If navigating to a specific in-page anchor hash (e.g. #live-exams), scroll smoothly to that element
-    if (window.location.hash) {
-      const el = document.querySelector(window.location.hash);
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth' });
-        return;
-      }
+    // If navigating to a specific in-page anchor hash (e.g. #doptor-categories or #live-exams), scroll smoothly to that element
+    const activeHash = location.hash || window.location.hash;
+    if (activeHash) {
+      const timer = setTimeout(() => {
+        const el = document.querySelector(activeHash);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      }, 80);
+      return () => clearTimeout(timer);
     }
 
     // Do NOT reset scroll to top if the URL targets a shared exam via ?examId, ?exam, or #live-exam-
@@ -1355,7 +1443,7 @@ export default function App() {
 
     // Otherwise immediately scroll window and document to the top (0, 0) both now and after paint
     scrollPageToTopInstant();
-  }, [currentView, location.pathname]);
+  }, [currentView, location.pathname, location.hash]);
 
   // Dynamic SEO metadata synchronization on view/route change
   useEffect(() => {
@@ -1386,6 +1474,16 @@ export default function App() {
       document.activeElement.blur();
     }
 
+    if (nextView === 'home' && customSlug && (customSlug === 'doptor-categories' || customSlug.startsWith('doptor-card-'))) {
+      pendingHomeAnchorRef.current = customSlug;
+      skipNextScrollToTopRef.current = true;
+      setCurrentView('home');
+      if (location.pathname !== '/' || location.hash) {
+        navigate('/');
+      }
+      return;
+    }
+
     setCurrentView(nextView);
     if (nextView === 'article-detail' && customSlug) {
       setSelectedArticleSlug(customSlug);
@@ -1401,6 +1499,8 @@ export default function App() {
     }
     const resolvedSlug = nextView === 'article-detail' ? (customSlug || selectedArticleSlug) : customSlug;
     const targetPath = viewToPath(nextView, resolvedSlug);
+    pendingHomeAnchorRef.current = null;
+    skipNextScrollToTopRef.current = false;
     if (location.pathname !== targetPath) {
       if (nextView === 'register') {
         const storedRef = localStorage.getItem('pending_referral_code');
@@ -1410,6 +1510,8 @@ export default function App() {
           return;
         }
       }
+      navigate(targetPath);
+    } else if (location.hash) {
       navigate(targetPath);
     }
     if (nextView !== 'live-exam' && nextView !== 'job-questionbank') {
@@ -1702,17 +1804,36 @@ export default function App() {
         return <ContactUsView setView={setView} platformSettings={platformSettings} />;
       case 'faq':
         return <FaqSection isStandAlone={true} setView={setView} />;
-      default:
+      default: {
+        const activeDoptor = getDoptorByView(currentView);
+        if (activeDoptor) {
+          return (
+            <DoptorPageView
+              doptor={activeDoptor}
+              exams={exams}
+              results={results}
+              user={user}
+              setView={setView}
+              setSelectedExam={setSelectedExam}
+              setSelectedResult={setSelectedResult}
+              isLoadingExams={isExamsLoading}
+            />
+          );
+        }
         return (
           <HomeView
             exams={exams}
+            isLoadingExams={isExamsLoading}
             setView={setView}
             setSelectedExam={setSelectedExam}
+            setSelectedResult={setSelectedResult}
             user={user}
             ministryBanks={ministryBanks}
             upcomingExamSettings={upcomingExamSettings}
+            results={results}
           />
         );
+      }
     }
   };
 
@@ -1757,8 +1878,10 @@ export default function App() {
         return [{ label: 'যোগাযোগ' }];
       case 'faq':
         return [{ label: 'সাধারণ জিজ্ঞাসা (FAQ)' }];
-      default:
-        return [];
+      default: {
+        const activeDoptor = getDoptorByView(currentView);
+        return activeDoptor ? [{ label: activeDoptor.name }] : [];
+      }
     }
   };
 

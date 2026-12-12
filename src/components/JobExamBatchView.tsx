@@ -58,7 +58,7 @@ import {
   subscribePaymentMethods,
   DEFAULT_PAYMENT_CONFIGS,
 } from '../services/paymentService';
-import { PaymentMethodLogo } from './PaymentLogos';
+import { PaymentMethodLogo, PaymentQrDisplay } from './PaymentLogos';
 import { toBengaliDigits } from '../lib/dateUtils';
 import { applySEO, BASE_SITE_URL, DEFAULT_OG_IMAGE } from '../utils/seo';
 import JobExamRunnerView from './JobExamRunnerView';
@@ -593,11 +593,16 @@ export default function JobExamBatchView({
     if (!user || !checkoutCourse) return;
 
     setPaymentError('');
-    if (!senderNumber.trim() || senderNumber.trim().length < 6) {
-      setPaymentError('যে মোবাইল নম্বর থেকে টাকা পাঠিয়েছেন তা সঠিকভাবে লিখুন।');
+    const isQrPayment = selectedMethodId === 'bangla_qr';
+    if (!senderNumber.trim() || senderNumber.trim().length < (isQrPayment ? 2 : 6)) {
+      setPaymentError(
+        isQrPayment
+          ? 'যে মোবাইল নম্বর অথবা ব্যাংক থেকে টাকা পাঠিয়েছেন তা লিখুন।'
+          : 'যে মোবাইল নম্বর থেকে টাকা পাঠিয়েছেন তা সঠিকভাবে লিখুন।'
+      );
       return;
     }
-    if (!transactionId.trim() || transactionId.trim().length < 3) {
+    if (!isQrPayment && (!transactionId.trim() || transactionId.trim().length < 3)) {
       setPaymentError('সঠিক ট্রানজেকশন আইডি (TrxID) লিখুন।');
       return;
     }
@@ -609,7 +614,7 @@ export default function JobExamBatchView({
       userEmail: user.email || '',
       course: checkoutCourse,
       paymentMethod: selectedMethodId,
-      transactionId: transactionId.trim(),
+      transactionId: isQrPayment ? '' : transactionId.trim(),
       senderNumber: senderNumber.trim(),
       note: paymentNote.trim(),
       couponCode: appliedCoupon?.code || '',
@@ -617,7 +622,7 @@ export default function JobExamBatchView({
     setSubmittingPayment(false);
 
     if (res.success) {
-      setPaymentSuccessTrx(transactionId.trim().toUpperCase());
+      setPaymentSuccessTrx(isQrPayment ? 'QR_NO_TRX' : transactionId.trim().toUpperCase());
     } else {
       setPaymentError(res.error || 'পেমেন্ট সাবমিট করতে সমস্যা হয়েছে।');
     }
@@ -1608,7 +1613,11 @@ export default function JobExamBatchView({
                   পেমেন্ট তথ্য সফলভাবে জমা হয়েছে!
                 </h4>
                 <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                  আপনার ট্রানজেকশন আইডি (<strong>{paymentSuccessTrx}</strong>) যাচাইয়ের জন্য পাঠানো হয়েছে। এডমিন অনুমোদন দিলেই আপনার এই কোর্সটি স্বয়ংক্রিয়ভাবে আনলক হয়ে যাবে।
+                  {paymentSuccessTrx === 'QR_NO_TRX' ? (
+                    <>আপনার <strong>Bangla QR</strong> পেমেন্ট তথ্য যাচাইয়ের জন্য পাঠানো হয়েছে। এডমিন অনুমোদন দিলেই আপনার এই কোর্সটি স্বয়ংক্রিয়ভাবে আনলক হয়ে যাবে।</>
+                  ) : (
+                    <>আপনার ট্রানজেকশন আইডি (<strong>{paymentSuccessTrx}</strong>) যাচাইয়ের জন্য পাঠানো হয়েছে। এডমিন অনুমোদন দিলেই আপনার এই কোর্সটি স্বয়ংক্রিয়ভাবে আনলক হয়ে যাবে।</>
+                  )}
                 </p>
                 <button
                   type="button"
@@ -1698,7 +1707,7 @@ export default function JobExamBatchView({
                   <label className="text-xs font-extrabold text-slate-700 dark:text-slate-300">
                     ১. পেমেন্ট মাধ্যম নির্বাচন করুন
                   </label>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                     {(Object.keys(paymentMethods) as PaymentMethodType[]).map((key) => {
                       const m = paymentMethods[key];
                       if (!m?.enabled) return null;
@@ -1708,14 +1717,14 @@ export default function JobExamBatchView({
                           key={key}
                           type="button"
                           onClick={() => setSelectedMethodId(key)}
-                          className={`p-2.5 rounded-xl border flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                          className={`p-2 rounded-xl border flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer ${
                             active
                               ? 'border-emerald-600 bg-emerald-50/70 dark:bg-emerald-950/40 ring-2 ring-emerald-500/20'
                               : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/60 hover:border-slate-300'
                           }`}
                         >
-                          <PaymentMethodLogo methodKey={key} className="h-6" />
-                          <span className="text-[11px] font-bold text-slate-800 dark:text-slate-200">
+                          <PaymentMethodLogo methodKey={key} className="h-6 max-w-full object-contain" />
+                          <span className="text-[11px] font-bold text-slate-800 dark:text-slate-200 text-center leading-tight">
                             {m.nameBn}
                           </span>
                         </button>
@@ -1724,35 +1733,51 @@ export default function JobExamBatchView({
                   </div>
                 </div>
 
-                {/* Account Number & Instruction */}
-                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2.5">
+                {/* Account Number, QR Image & Instruction */}
+                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <div>
+                    <div className="min-w-0">
                       <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                         {currentMethod.nameBn} ({currentMethod.accountType || 'Send Money'})
                       </div>
-                      <div className="text-lg font-black text-slate-900 dark:text-white font-mono tracking-wide">
-                        {currentMethod.accountNumber}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleCopyAccount(currentMethod.accountNumber)}
-                      className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 cursor-pointer hover:border-emerald-500"
-                    >
-                      {copiedNumber ? (
-                        <>
-                          <Check className="h-3.5 w-3.5 text-emerald-600" />
-                          <span>কপি হয়েছে</span>
-                        </>
+                      {currentMethod.accountNumber?.trim() ? (
+                        <div className="text-lg font-black text-slate-900 dark:text-white font-mono tracking-wide truncate">
+                          {currentMethod.accountNumber}
+                        </div>
                       ) : (
-                        <>
-                          <Copy className="h-3.5 w-3.5" />
-                          <span>নম্বর কপি</span>
-                        </>
+                        <div className="text-sm font-extrabold text-emerald-700 dark:text-emerald-400">
+                          {currentMethod.accountName || 'মেধা এক্সাম অফিসিয়াল'}
+                        </div>
                       )}
-                    </button>
+                    </div>
+                    {currentMethod.accountNumber?.trim() && (
+                      <button
+                        type="button"
+                        onClick={() => handleCopyAccount(currentMethod.accountNumber)}
+                        className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 cursor-pointer hover:border-emerald-500 shrink-0"
+                      >
+                        {copiedNumber ? (
+                          <>
+                            <Check className="h-3.5 w-3.5 text-emerald-600" />
+                            <span>কপি হয়েছে</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3.5 w-3.5" />
+                            <span>নম্বর কপি</span>
+                          </>
+                        )}
+                      </button>
+                    )}
                   </div>
+
+                  <PaymentQrDisplay
+                    qrImageUrl={currentMethod.qrImageUrl}
+                    methodKey={selectedMethodId}
+                    methodName={currentMethod.nameBn || currentMethod.name}
+                    accentColor={currentMethod.brandColor || '#006A4E'}
+                  />
+
                   <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                     {currentMethod.instruction}
                   </p>
@@ -1762,7 +1787,9 @@ export default function JobExamBatchView({
                 <div className="space-y-3">
                   <div>
                     <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      ২. প্রেরক মোবাইল নম্বর *
+                      {selectedMethodId === 'bangla_qr'
+                        ? '২. প্রেরক মোবাইল নম্বর অথবা ব্যাংক নাম *'
+                        : '২. প্রেরক মোবাইল নম্বর *'}
                     </label>
                     <div className="relative">
                       <Smartphone className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -1771,28 +1798,34 @@ export default function JobExamBatchView({
                         required
                         value={senderNumber}
                         onChange={(e) => setSenderNumber(e.target.value)}
-                        placeholder="01XXXXXXXXX"
+                        placeholder={
+                          selectedMethodId === 'bangla_qr'
+                            ? 'যেমন: 01XXXXXXXXX অথবা City Bank / DBBL'
+                            : '01XXXXXXXXX'
+                        }
                         className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                       />
                     </div>
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      ৩. ট্রানজেকশন আইডি (TrxID) *
-                    </label>
-                    <div className="relative">
-                      <Hash className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                      <input
-                        type="text"
-                        required
-                        value={transactionId}
-                        onChange={(e) => setTransactionId(e.target.value)}
-                        placeholder="যেমন: BH87K92LPQ"
-                        className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-sm font-mono font-bold uppercase text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                      />
+                  {selectedMethodId !== 'bangla_qr' && (
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        ৩. ট্রানজেকশন আইডি (TrxID) *
+                      </label>
+                      <div className="relative">
+                        <Hash className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          required
+                          value={transactionId}
+                          onChange={(e) => setTransactionId(e.target.value)}
+                          placeholder="যেমন: BH87K92LPQ"
+                          className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-sm font-mono font-bold uppercase text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        />
+                      </div>
                     </div>
-                  </div>
+                  )}
 
                   <div>
                     <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">

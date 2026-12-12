@@ -382,7 +382,7 @@ service cloud.firestore {
         request.resource.data.transactionId is string &&
         request.resource.data.transactionId.size() >= 3 &&
         request.resource.data.senderNumber is string &&
-        request.resource.data.senderNumber.size() >= 6 &&
+        (request.resource.data.senderNumber.size() >= 6 || (request.resource.data.paymentMethod == 'bangla_qr' && request.resource.data.senderNumber.size() >= 2)) &&
         isJobCoursePublished(request.resource.data.courseId) &&
         isValidJobPurchaseAmount(request.resource.data.courseId, request.resource.data);
       allow update, delete: if isAdmin();

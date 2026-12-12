@@ -18,7 +18,7 @@ import {
   Send
 } from 'lucide-react';
 import { UserProfile, Exam, PaymentMethodConfig, PaymentMethodType, PaymentPlan } from '../types';
-import { PaymentMethodLogo } from './PaymentLogos';
+import { PaymentMethodLogo, PaymentQrDisplay } from './PaymentLogos';
 import {
   subscribePaymentMethods,
   createPaymentRequest,
@@ -112,6 +112,21 @@ const BRAND_THEMES: Record<PaymentMethodType, BrandTheme> = {
     bannerBg: 'linear-gradient(135deg, rgba(13, 86, 163, 0.12) 0%, rgba(250, 207, 1, 0.07) 100%)',
     badgeBg: 'rgba(13, 86, 163, 0.1)',
   },
+  bangla_qr: {
+    primary: '#006A4E',
+    primaryDark: '#004D38',
+    bgLight: '#ECFDF5',
+    bgLightDark: 'rgba(0, 106, 78, 0.15)',
+    borderLight: '#A7F3D0',
+    ringLight: 'rgba(0, 106, 78, 0.25)',
+    textLight: '#065F46',
+    inputBg: 'rgba(0, 106, 78, 0.03)',
+    inputBorder: 'rgba(0, 106, 78, 0.4)',
+    inputFocusRing: 'rgba(0, 106, 78, 0.25)',
+    boxBg: 'rgba(0, 106, 78, 0.05)',
+    bannerBg: 'linear-gradient(135deg, rgba(0, 106, 78, 0.12) 0%, rgba(244, 42, 65, 0.05) 100%)',
+    badgeBg: 'rgba(0, 106, 78, 0.1)',
+  },
 };
 
 export default function ManualPaymentModal({
@@ -201,16 +216,19 @@ export default function ManualPaymentModal({
       return;
     }
 
+    const isQrPayment = selectedMethodId === 'bangla_qr';
     const cleanSender = senderNumber.trim();
-    const cleanTrx = transactionId.trim().toUpperCase();
+    const cleanTrx = isQrPayment ? '' : transactionId.trim().toUpperCase();
 
-    if (!cleanSender) {
-      const err = 'প্রেরক মোবাইল নম্বর (Sender Number) লিখুন।';
+    if (!cleanSender || (isQrPayment && cleanSender.length < 2)) {
+      const err = isQrPayment
+        ? 'প্রেরক মোবাইল নম্বর অথবা ব্যাংক নাম লিখুন।'
+        : 'প্রেরক মোবাইল নম্বর (Sender Number) লিখুন।';
       setErrorMessage(err);
-      setSenderError('মোবাইল নম্বর লিখুন');
+      setSenderError(isQrPayment ? 'মোবাইল নম্বর অথবা ব্যাংক নাম লিখুন' : 'মোবাইল নম্বর লিখুন');
       return;
     }
-    if (cleanSender.length !== 11) {
+    if (!isQrPayment && cleanSender.length !== 11) {
       const err = cleanSender.length < 11
         ? 'মোবাইল নম্বরটি ১১ সংখ্যার কম হয়েছে। সঠিক ১১ ডিজিটের নম্বর দিন।'
         : 'মোবাইল নম্বরটি ১১ সংখ্যার বেশি হয়েছে। সঠিক ১১ ডিজিটের নম্বর দিন।';
@@ -219,11 +237,11 @@ export default function ManualPaymentModal({
       return;
     }
 
-    if (!cleanTrx) {
+    if (!isQrPayment && !cleanTrx) {
       setErrorMessage('আপনার লেনদেনের ট্রানজেকশন আইডি (TrxID) প্রদান করুন।');
       return;
     }
-    if (cleanTrx.length < 6) {
+    if (!isQrPayment && cleanTrx.length < 6) {
       setErrorMessage('ট্রানজেকশন আইডিটি অত্যন্ত ছোট মনে হচ্ছে। সঠিক TrxID লিখুন।');
       return;
     }
@@ -251,7 +269,7 @@ export default function ManualPaymentModal({
 
       if (res.success) {
         setIsSuccess(true);
-        setSubmittedTrxId(cleanTrx);
+        setSubmittedTrxId(isQrPayment ? 'QR_NO_TRX' : cleanTrx);
       } else {
         setErrorMessage(res.error || 'পেমেন্ট রিকোয়েস্ট পাঠাতে ব্যর্থ হয়েছে। অনুগ্রহ করে পুনরায় চেষ্টা করুন।');
       }
@@ -343,12 +361,14 @@ export default function ManualPaymentModal({
                   <span className="text-slate-500 dark:text-slate-400">প্রেরিত পরিমাণ:</span>
                   <span className="font-bold text-amber-600 dark:text-amber-400">{selectedPlan.priceFormatted}</span>
                 </div>
-                <div className="flex justify-between items-center py-1">
-                  <span className="text-slate-500 dark:text-slate-400">Transaction ID (TrxID):</span>
-                  <span className="font-mono font-black text-slate-900 dark:text-white bg-slate-200/60 dark:bg-slate-700/60 px-2 py-0.5 rounded">
-                    {submittedTrxId}
-                  </span>
-                </div>
+                {submittedTrxId !== 'QR_NO_TRX' && (
+                  <div className="flex justify-between items-center py-1">
+                    <span className="text-slate-500 dark:text-slate-400">Transaction ID (TrxID):</span>
+                    <span className="font-mono font-black text-slate-900 dark:text-white bg-slate-200/60 dark:bg-slate-700/60 px-2 py-0.5 rounded">
+                      {submittedTrxId}
+                    </span>
+                  </div>
+                )}
               </div>
 
               <div className="p-3.5 bg-blue-50 dark:bg-blue-950/30 border border-blue-200/60 dark:border-blue-800/40 rounded-xl text-left flex items-start gap-2.5 text-xs text-blue-900 dark:text-blue-300">
@@ -437,7 +457,7 @@ export default function ManualPaymentModal({
                     বর্তমানে কোনো পেমেন্ট মেথড সক্রিয় নেই। এডমিনের সাথে যোগাযোগ করুন।
                   </div>
                 ) : (
-                  <div className="grid grid-cols-4 gap-2">
+                  <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
                     {enabledMethods.map((mKey) => {
                       const method = paymentMethods[mKey];
                       const isSelected = selectedMethodId === mKey;
@@ -450,6 +470,7 @@ export default function ManualPaymentModal({
                           onClick={() => {
                             setSelectedMethodId(mKey);
                             setErrorMessage('');
+                            setSenderError('');
                           }}
                           style={
                             isSelected
@@ -496,55 +517,73 @@ export default function ManualPaymentModal({
                   }}
                 >
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
                       <div className="h-12 px-3 py-1.5 rounded-xl bg-white border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0 shadow-2xs">
                         <PaymentMethodLogo methodKey={selectedMethodId} className="h-8 max-h-9 w-auto object-contain" />
                       </div>
                       <div className="min-w-0">
                         <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-                          {currentMethod.nameBn || currentMethod.name} নম্বর ({currentMethod.accountType || 'Personal'})
+                          {currentMethod.nameBn || currentMethod.name} ({currentMethod.accountType || 'Personal'})
                         </span>
-                        <span
-                          className="font-mono text-base sm:text-lg font-black tracking-wide block truncate"
-                          style={{ color: brand.primary }}
-                        >
-                          {currentMethod.accountNumber || '01XXXXXXXXX'}
-                        </span>
+                        {currentMethod.accountNumber?.trim() ? (
+                          <span
+                            className="font-mono text-base sm:text-lg font-black tracking-wide block truncate"
+                            style={{ color: brand.primary }}
+                          >
+                            {currentMethod.accountNumber}
+                          </span>
+                        ) : (
+                          <span
+                            className="text-sm sm:text-base font-black block truncate"
+                            style={{ color: brand.primary }}
+                          >
+                            {currentMethod.accountName || 'মেধা এক্সাম অফিসিয়াল'}
+                          </span>
+                        )}
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => handleCopyNumber(currentMethod.accountNumber)}
-                      style={
-                        copiedNumber
-                          ? undefined
-                          : {
-                              borderColor: brand.borderLight,
-                              color: brand.textLight,
-                            }
-                      }
-                      className={`px-4 py-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer shrink-0 self-start sm:self-auto ${
-                        copiedNumber
-                          ? 'bg-emerald-600 text-white shadow-emerald-500/20'
-                          : 'bg-white dark:bg-slate-800 border hover:bg-slate-50'
-                      }`}
-                    >
-                      {copiedNumber ? (
-                        <>
-                          <Check className="h-3.5 w-3.5" />
-                          <span>কপি হয়েছে</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="h-3.5 w-3.5" style={{ color: brand.primary }} />
-                          <span>নম্বর কপি করুন</span>
-                        </>
-                      )}
-                    </button>
+                    {currentMethod.accountNumber?.trim() && (
+                      <button
+                        type="button"
+                        onClick={() => handleCopyNumber(currentMethod.accountNumber)}
+                        style={
+                          copiedNumber
+                            ? undefined
+                            : {
+                                borderColor: brand.borderLight,
+                                color: brand.textLight,
+                              }
+                        }
+                        className={`px-4 py-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer shrink-0 self-start sm:self-auto ${
+                          copiedNumber
+                            ? 'bg-emerald-600 text-white shadow-emerald-500/20'
+                            : 'bg-white dark:bg-slate-800 border hover:bg-slate-50'
+                        }`}
+                      >
+                        {copiedNumber ? (
+                          <>
+                            <Check className="h-3.5 w-3.5" />
+                            <span>কপি হয়েছে</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3.5 w-3.5" style={{ color: brand.primary }} />
+                            <span>নম্বর কপি করুন</span>
+                          </>
+                        )}
+                      </button>
+                    )}
                   </div>
 
-                  {currentMethod.accountName && (
+                  <PaymentQrDisplay
+                    qrImageUrl={currentMethod.qrImageUrl}
+                    methodKey={selectedMethodId}
+                    methodName={currentMethod.nameBn || currentMethod.name}
+                    accentColor={brand.primary}
+                  />
+
+                  {currentMethod.accountName && currentMethod.accountNumber?.trim() && (
                     <div
                       className="text-[11px] px-3 py-1.5 rounded-lg border bg-white/80 dark:bg-slate-900/60"
                       style={{ borderColor: brand.borderLight }}
@@ -585,12 +624,15 @@ export default function ManualPaymentModal({
                 )}
 
                 {/* Responsive Form Fields Grid with Clean Spacing & Mobile Spacing */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5 mb-4">
-                  {/* Sender Phone Number */}
+                <div className={`grid grid-cols-1 ${selectedMethodId === 'bangla_qr' ? '' : 'sm:grid-cols-2'} gap-4 sm:gap-5 mb-4`}>
+                  {/* Sender Phone Number / Bank Name for QR */}
                   <div className="w-full flex flex-col justify-between mb-3 sm:mb-0">
                     <div className="w-full">
                       <label className="text-[11px] sm:text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1.5">
-                        প্রেরক মোবাইল নম্বর <span className="text-rose-500">*</span>
+                        {selectedMethodId === 'bangla_qr'
+                          ? 'প্রেরক মোবাইল নম্বর অথবা ব্যাংক নাম'
+                          : 'প্রেরক মোবাইল নম্বর'}{' '}
+                        <span className="text-rose-500">*</span>
                       </label>
                       <div className="relative w-full">
                         <Smartphone
@@ -600,14 +642,22 @@ export default function ManualPaymentModal({
                           style={!senderError ? { color: brand.primary } : undefined}
                         />
                         <input
-                          type="tel"
+                          type={selectedMethodId === 'bangla_qr' ? 'text' : 'tel'}
                           required
-                          placeholder="Sender Number"
+                          placeholder={
+                            selectedMethodId === 'bangla_qr'
+                              ? 'মোবাইল নম্বর অথবা ব্যাংক নাম লিখুন'
+                              : 'Sender Number'
+                          }
                           value={senderNumber}
                           onChange={(e) => {
                             const val = e.target.value;
                             setSenderNumber(val);
                             if (errorMessage) setErrorMessage('');
+                            if (selectedMethodId === 'bangla_qr') {
+                              if (senderError) setSenderError('');
+                              return;
+                            }
                             const trimmed = val.trim();
                             if (trimmed && trimmed.length > 11) {
                               setSenderError('মোবাইল নম্বরটি ১১ সংখ্যার বেশি হয়েছে (১১ ডিজিট হতে হবে)');
@@ -616,6 +666,10 @@ export default function ManualPaymentModal({
                             }
                           }}
                           onBlur={() => {
+                            if (selectedMethodId === 'bangla_qr') {
+                              setSenderError('');
+                              return;
+                            }
                             const trimmed = senderNumber.trim();
                             if (trimmed && trimmed.length !== 11) {
                               setSenderError(
@@ -650,40 +704,46 @@ export default function ManualPaymentModal({
                           <span>{senderError}</span>
                         </span>
                       ) : (
-                        <span className="text-[11px] text-slate-400 dark:text-slate-500 leading-snug">যে নম্বর থেকে টাকা পাঠিয়েছেন</span>
+                        <span className="text-[11px] text-slate-400 dark:text-slate-500 leading-snug">
+                          {selectedMethodId === 'bangla_qr'
+                            ? 'যে মোবাইল নম্বর বা ব্যাংক থেকে টাকা পাঠিয়েছেন'
+                            : 'যে নম্বর থেকে টাকা পাঠিয়েছেন'}
+                        </span>
                       )}
                     </div>
                   </div>
 
-                  {/* Transaction ID */}
-                  <div className="w-full flex flex-col justify-between mb-1 sm:mb-0">
-                    <div className="w-full">
-                      <label className="text-[11px] sm:text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1.5">
-                        ট্রানজেকশন আইডি (TrxID) <span className="text-rose-500">*</span>
-                      </label>
-                      <div className="relative w-full">
-                        <Hash
-                          className="h-4 w-4 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none transition-colors"
-                          style={{ color: brand.primary }}
-                        />
-                        <input
-                          type="text"
-                          required
-                          placeholder="e.g. BKT9X29A"
-                          value={transactionId}
-                          onChange={(e) => setTransactionId(e.target.value.toUpperCase())}
-                          style={{
-                            backgroundColor: brand.inputBg,
-                            borderColor: brand.inputBorder,
-                          }}
-                          className="w-full pl-10 pr-3.5 py-2.5 sm:py-3 rounded-xl border text-xs sm:text-sm font-mono font-bold text-slate-900 dark:text-white uppercase placeholder:normal-case placeholder:text-slate-400 focus:outline-none focus:ring-2 transition-all shadow-2xs"
-                        />
+                  {/* Transaction ID (Hidden for Bangla QR) */}
+                  {selectedMethodId !== 'bangla_qr' && (
+                    <div className="w-full flex flex-col justify-between mb-1 sm:mb-0">
+                      <div className="w-full">
+                        <label className="text-[11px] sm:text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1.5">
+                          ট্রানজেকশন আইডি (TrxID) <span className="text-rose-500">*</span>
+                        </label>
+                        <div className="relative w-full">
+                          <Hash
+                            className="h-4 w-4 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none transition-colors"
+                            style={{ color: brand.primary }}
+                          />
+                          <input
+                            type="text"
+                            required
+                            placeholder="e.g. BKT9X29A"
+                            value={transactionId}
+                            onChange={(e) => setTransactionId(e.target.value.toUpperCase())}
+                            style={{
+                              backgroundColor: brand.inputBg,
+                              borderColor: brand.inputBorder,
+                            }}
+                            className="w-full pl-10 pr-3.5 py-2.5 sm:py-3 rounded-xl border text-xs sm:text-sm font-mono font-bold text-slate-900 dark:text-white uppercase placeholder:normal-case placeholder:text-slate-400 focus:outline-none focus:ring-2 transition-all shadow-2xs"
+                          />
+                        </div>
+                      </div>
+                      <div className="mt-1.5 min-h-[22px] flex items-center">
+                        <span className="text-[11px] text-slate-400 dark:text-slate-500 leading-snug">সেন্ডমানি করে ম্যাসেজে প্রাপ্ত Transaction ID লিখুন</span>
                       </div>
                     </div>
-                    <div className="mt-1.5 min-h-[22px] flex items-center">
-                      <span className="text-[11px] text-slate-400 dark:text-slate-500 leading-snug">সেন্ডমানি করে ম্যাসেজে প্রাপ্ত Transaction ID লিখুন</span>
-                    </div>
-                  </div>
+                  )}
                 </div>
 
                 {/* Optional Note */}

@@ -85,6 +85,46 @@ export const SEO_PAGE_CONFIGS: Record<string, PageSEOConfig> = {
       ]
     }
   },
+  'doptor-bcs': {
+    title: 'BCS প্রস্তুতি: লাইভ এক্সাম, প্রশ্ন ও সমাধান — Medha Exam',
+    description: 'বিসিএস প্রিলিমিনারি স্পেশাল লাইভ মডেল টেস্ট, প্রশ্ন ও ব্যাখ্যাসহ সমাধান এবং অনুশীলন কুইজ।',
+    keywords: 'BCS, বিসিএস, BCS live exam, BCS model test, বিসিএস প্রশ্ন ও উত্তর, Medha Exam BCS',
+    canonicalPath: '/bcs',
+    ogType: 'website',
+    ogImage: DEFAULT_OG_IMAGE,
+  },
+  'doptor-bank': {
+    title: 'Bank জব প্রস্তুতি: লাইভ এক্সাম, প্রশ্ন ও সমাধান — Medha Exam',
+    description: 'সরকারি ও বেসরকারি ব্যাংক নিয়োগ পরীক্ষার লাইভ মডেল টেস্ট, প্রশ্ন ও ব্যাখ্যাসহ সমাধান।',
+    keywords: 'Bank job, ব্যাংক চাকরি, Bank live exam, ব্যাংক নিয়োগ মডেল টেস্ট, Medha Exam Bank',
+    canonicalPath: '/bank',
+    ogType: 'website',
+    ogImage: DEFAULT_OG_IMAGE,
+  },
+  'doptor-11th-20th-grade-job': {
+    title: '11th - 20th Grade Job: লাইভ এক্সাম ও প্রশ্ন ব্যাংক — Medha Exam',
+    description: '১১তম থেকে ২০তম গ্রেড সরকারি চাকরি পরীক্ষার লাইভ মডেল টেস্ট ও প্রশ্ন অনুশীলন।',
+    keywords: '11th - 20th Grade Job, ১১-২০ গ্রেড চাকরি, ৩য় ও ৪র্থ শ্রেণি সরকারি চাকরি মডেল টেস্ট',
+    canonicalPath: '/11th-20th-grade-job',
+    ogType: 'website',
+    ogImage: DEFAULT_OG_IMAGE,
+  },
+  'doptor-ntrca': {
+    title: 'NTRCA - নিবন্ধন: লাইভ এক্সাম, প্রশ্ন ও সমাধান — Medha Exam',
+    description: 'বেসরকারি শিক্ষক নিবন্ধন (NTRCA) পরীক্ষার লাইভ মডেল টেস্ট, প্রশ্ন ও ব্যাখ্যাসহ সমাধান।',
+    keywords: 'NTRCA, শিক্ষক নিবন্ধন, NTRCA live exam, NTRCA model test, শিক্ষক নিবন্ধন প্রশ্ন',
+    canonicalPath: '/ntrca',
+    ogType: 'website',
+    ogImage: DEFAULT_OG_IMAGE,
+  },
+  'doptor-primary': {
+    title: 'Primary শিক্ষক নিয়োগ: লাইভ এক্সাম ও প্রশ্ন ব্যাংক — Medha Exam',
+    description: 'প্রাথমিক সহকারী শিক্ষক নিয়োগ পরীক্ষার লাইভ মডেল টেস্ট, প্রশ্ন ও ব্যাখ্যাসহ সমাধান।',
+    keywords: 'Primary, প্রাথমিক সহকারী শিক্ষক, Primary live exam, Primary teacher model test',
+    canonicalPath: '/primary',
+    ogType: 'website',
+    ogImage: DEFAULT_OG_IMAGE,
+  },
   'study-materials': {
     title: 'বিসিএস লেকচার শিট ও স্টাডি ম্যাটেরিয়ালস — Medha Exam',
     description: 'বিসিএস ও সরকারি চাকরির প্রস্তুতিমূলক বিষয়ভিত্তিক লেকচার শিট, হ্যান্ডনোট এবং পিডিএফ সহজে ডাউনলোড করুন।',

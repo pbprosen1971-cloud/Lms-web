@@ -26,7 +26,10 @@ import {
   Send,
   Loader2,
   RefreshCw,
-  Eye
+  Eye,
+  QrCode,
+  Upload,
+  Trash2
 } from 'lucide-react';
 import {
   PaymentRequest,
@@ -44,6 +47,8 @@ import {
   updatePaymentAdminNote,
   DEFAULT_PAYMENT_CONFIGS
 } from '../services/paymentService';
+import { uploadImageToCloudinary } from '../services/cloudinaryUploadService';
+import { loadImageElement } from '../utils/imageOptimizer';
 import { formatSafeDisplay } from '../lib/dateUtils';
 
 interface AdminPaymentManagementProps {
@@ -54,8 +59,75 @@ const METHOD_DETAILS: Record<PaymentMethodType, { name: string; color: string; b
   bkash: { name: 'বিকাশ', color: 'text-[#D12053]', bg: 'bg-[#D12053]/10' },
   nagad: { name: 'নগদ', color: 'text-[#F26222]', bg: 'bg-[#F26222]/10' },
   upay: { name: 'উপায়', color: 'text-[#005EA6]', bg: 'bg-[#005EA6]/10' },
-  rocket: { name: 'রকেট', color: 'text-[#8C3494]', bg: 'bg-[#8C3494]/10' }
+  rocket: { name: 'রকেট', color: 'text-[#8C3494]', bg: 'bg-[#8C3494]/10' },
+  bangla_qr: { name: 'বাংলা QR (Bangla QR)', color: 'text-[#006A4E]', bg: 'bg-[#006A4E]/10' }
 };
+
+async function prepareQrImageAsset(file: File): Promise<{ blob: Blob; fallbackDataUrl: string }> {
+  const img = await loadImageElement(file);
+  const srcW = img.naturalWidth || img.width;
+  const srcH = img.naturalHeight || img.height;
+  if (!srcW || !srcH) {
+    throw new Error('ছবির সঠিক রেজ্যুলেশন শনাক্ত করা যায়নি।');
+  }
+
+  const maxSide = 760;
+  let targetW = srcW;
+  let targetH = srcH;
+  if (targetW > maxSide || targetH > maxSide) {
+    const ratio = Math.min(maxSide / targetW, maxSide / targetH);
+    targetW = Math.round(targetW * ratio);
+    targetH = Math.round(targetH * ratio);
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = targetW;
+  canvas.height = targetH;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('ব্রাউজার ক্যানভাস তৈরি করতে ব্যর্থ হয়েছে।');
+  }
+
+  // Always paint solid white background so transparent PNG QR codes stay sharp and scannable
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, targetW, targetH);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, 0, 0, targetW, targetH);
+
+  const blob: Blob = await new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (b) => {
+        if (!b) {
+          reject(new Error('QR ছবি প্রসেস করতে ব্যর্থ হয়েছে।'));
+          return;
+        }
+        resolve(b);
+      },
+      'image/png'
+    );
+  });
+
+  // Compact WebP/JPEG fallback data URL in case Cloudinary is unconfigured in local preview
+  const fallbackCanvas = document.createElement('canvas');
+  const fbSide = Math.min(480, Math.max(targetW, targetH));
+  const fbRatio = Math.min(fbSide / targetW, fbSide / targetH);
+  fallbackCanvas.width = Math.max(1, Math.round(targetW * fbRatio));
+  fallbackCanvas.height = Math.max(1, Math.round(targetH * fbRatio));
+  const fbCtx = fallbackCanvas.getContext('2d');
+  let fallbackDataUrl = '';
+  if (fbCtx) {
+    fbCtx.fillStyle = '#FFFFFF';
+    fbCtx.fillRect(0, 0, fallbackCanvas.width, fallbackCanvas.height);
+    fbCtx.drawImage(canvas, 0, 0, fallbackCanvas.width, fallbackCanvas.height);
+    fallbackDataUrl = fallbackCanvas.toDataURL('image/webp', 0.85);
+    if (fallbackDataUrl.length > 220_000) {
+      fallbackDataUrl = fallbackCanvas.toDataURL('image/jpeg', 0.82);
+    }
+  }
+
+  return { blob, fallbackDataUrl };
+}
 
 export default function AdminPaymentManagement({ currentUser }: AdminPaymentManagementProps) {
   const [subTab, setSubTab] = useState<'requests' | 'settings'>('requests');
@@ -89,6 +161,12 @@ export default function AdminPaymentManagement({ currentUser }: AdminPaymentMana
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [settingsSuccess, setSettingsSuccess] = useState(false);
   const [copiedTrx, setCopiedTrx] = useState<string | null>(null);
+
+  // QR Image Upload States
+  const [qrUploadingFor, setQrUploadingFor] = useState<PaymentMethodType | null>(null);
+  const [qrUploadProgress, setQrUploadProgress] = useState<number>(0);
+  const [qrUploadError, setQrUploadError] = useState<string>('');
+  const [qrUploadSuccessFor, setQrUploadSuccessFor] = useState<PaymentMethodType | null>(null);
 
   // Subscribe to all payment requests
   useEffect(() => {
@@ -196,6 +274,93 @@ export default function AdminPaymentManagement({ currentUser }: AdminPaymentMana
         [field]: value
       }
     }));
+  };
+
+  const handleQrFileUpload = async (
+    methodId: PaymentMethodType,
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      setQrUploadError('দয়া করে একটি সঠিক QR ইমেজ ফাইল (PNG, JPG, WebP) নির্বাচন করুন।');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setQrUploadError('QR ছবির আকার ৫ মেগাবাইটের কম হতে হবে।');
+      return;
+    }
+
+    setQrUploadError('');
+    setQrUploadSuccessFor(null);
+    setQrUploadingFor(methodId);
+    setQrUploadProgress(10);
+
+    try {
+      const { blob, fallbackDataUrl } = await prepareQrImageAsset(file);
+      let finalUrl = '';
+
+      try {
+        const res = await uploadImageToCloudinary(blob, `payment-qr-${methodId}-${Date.now()}.png`, {
+          skipCompression: true,
+          onProgress: (pct) => setQrUploadProgress(pct),
+        });
+        finalUrl = res.secureUrl;
+      } catch (cloudErr: any) {
+        const msg = String(cloudErr?.message || '');
+        const isConfigMissing =
+          msg.includes('Cloudinary') &&
+          (msg.includes('কনফিগার') || msg.includes('অসম্পূর্ণ') || msg.includes('503'));
+        if (isConfigMissing && fallbackDataUrl && fallbackDataUrl.length < 250_000) {
+          finalUrl = fallbackDataUrl;
+        } else if (fallbackDataUrl && fallbackDataUrl.length < 200_000) {
+          // Graceful fallback if upload endpoint is unreachable in offline/dev preview
+          finalUrl = fallbackDataUrl;
+        } else {
+          throw cloudErr;
+        }
+      }
+
+      const updatedMethods: Record<PaymentMethodType, PaymentMethodConfig> = {
+        ...methods,
+        [methodId]: {
+          ...methods[methodId],
+          qrImageUrl: finalUrl,
+        },
+      };
+
+      setMethods(updatedMethods);
+      await savePaymentMethods(updatedMethods);
+      setQrUploadSuccessFor(methodId);
+      setTimeout(() => {
+        setQrUploadSuccessFor((curr) => (curr === methodId ? null : curr));
+      }, 3500);
+    } catch (err: any) {
+      console.error('QR Upload error:', err);
+      setQrUploadError(err?.message || 'QR ছবি আপলোড করতে সমস্যা হয়েছে।');
+    } finally {
+      setQrUploadingFor(null);
+      setQrUploadProgress(0);
+    }
+  };
+
+  const handleRemoveQrImage = async (methodId: PaymentMethodType) => {
+    setQrUploadError('');
+    const updatedMethods: Record<PaymentMethodType, PaymentMethodConfig> = {
+      ...methods,
+      [methodId]: {
+        ...methods[methodId],
+        qrImageUrl: '',
+      },
+    };
+    setMethods(updatedMethods);
+    try {
+      await savePaymentMethods(updatedMethods);
+    } catch (err) {
+      console.error('Failed to remove QR image:', err);
+    }
   };
 
   return (
@@ -387,21 +552,27 @@ export default function AdminPaymentManagement({ currentUser }: AdminPaymentMana
 
                           {/* TrxID & Sender Number */}
                           <td className="p-3.5">
-                            <div className="flex items-center gap-1 font-mono font-bold text-slate-900 dark:text-white">
-                              <span>{req.transactionId}</span>
-                              <button
-                                type="button"
-                                onClick={() => handleCopyTrx(req.transactionId)}
-                                className="p-1 text-slate-400 hover:text-slate-600 rounded cursor-pointer"
-                                title="কপি করুন"
-                              >
-                                {copiedTrx === req.transactionId ? (
-                                  <Check className="h-3 w-3 text-emerald-500" />
-                                ) : (
-                                  <Copy className="h-3 w-3" />
-                                )}
-                              </button>
-                            </div>
+                            {req.paymentMethod === 'bangla_qr' && req.transactionId?.startsWith('BQR-') ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold">
+                                QR পেমেন্ট (TrxID নেই)
+                              </span>
+                            ) : (
+                              <div className="flex items-center gap-1 font-mono font-bold text-slate-900 dark:text-white">
+                                <span>{req.transactionId}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyTrx(req.transactionId)}
+                                  className="p-1 text-slate-400 hover:text-slate-600 rounded cursor-pointer"
+                                  title="কপি করুন"
+                                >
+                                  {copiedTrx === req.transactionId ? (
+                                    <Check className="h-3 w-3 text-emerald-500" />
+                                  ) : (
+                                    <Copy className="h-3 w-3" />
+                                  )}
+                                </button>
+                              </div>
+                            )}
                             <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1 mt-0.5">
                               <Phone className="h-3 w-3 text-slate-400" />
                               <span>{req.senderNumber || '—'}</span>
@@ -519,18 +690,31 @@ export default function AdminPaymentManagement({ currentUser }: AdminPaymentMana
             </div>
           )}
 
+          {qrUploadError && (
+            <div className="p-4 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-2xl text-xs text-rose-700 dark:text-rose-300 flex items-center gap-2 font-bold">
+              <AlertCircle className="h-5 w-5 text-rose-600 shrink-0" />
+              <span>{qrUploadError}</span>
+            </div>
+          )}
+
           {/* Methods Grid */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {(['bkash', 'nagad', 'upay', 'rocket'] as PaymentMethodType[]).map((mKey) => {
+            {(['bkash', 'nagad', 'upay', 'rocket', 'bangla_qr'] as PaymentMethodType[]).map((mKey) => {
               const cfg = methods[mKey] || DEFAULT_PAYMENT_CONFIGS[mKey];
-              const details = METHOD_DETAILS[mKey];
+              const isBanglaQr = mKey === 'bangla_qr';
+              const isUploadingThisQr = qrUploadingFor === mKey;
+              const isSavedThisQr = qrUploadSuccessFor === mKey;
 
               return (
                 <div
                   key={mKey}
                   className={`bg-white dark:bg-slate-800 rounded-2xl border-2 p-5 shadow-sm space-y-4 transition-all ${
+                    isBanglaQr ? 'md:col-span-2' : ''
+                  } ${
                     cfg.enabled
-                      ? 'border-slate-200 dark:border-slate-700'
+                      ? isBanglaQr
+                        ? 'border-emerald-200 dark:border-emerald-800/60'
+                        : 'border-slate-200 dark:border-slate-700'
                       : 'border-slate-200/50 dark:border-slate-800 opacity-70 bg-slate-50/50 dark:bg-slate-900/30'
                   }`}
                 >
@@ -541,9 +725,16 @@ export default function AdminPaymentManagement({ currentUser }: AdminPaymentMana
                         <PaymentMethodLogo methodKey={mKey} className="h-6 w-auto object-contain" />
                       </div>
                       <div>
-                        <h4 className="font-extrabold text-sm text-slate-900 dark:text-white">
-                          {cfg.nameBn} ({cfg.name})
-                        </h4>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h4 className="font-extrabold text-sm text-slate-900 dark:text-white">
+                            {cfg.nameBn} ({cfg.name})
+                          </h4>
+                          {isBanglaQr && (
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 text-[10px] font-bold">
+                              স্ক্যান & পে
+                            </span>
+                          )}
+                        </div>
                         <span className={`text-[10px] font-bold ${cfg.enabled ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}`}>
                           {cfg.enabled ? '● সক্রিয় (Active)' : '○ নিষ্ক্রিয় (Disabled)'}
                         </span>
@@ -568,13 +759,17 @@ export default function AdminPaymentManagement({ currentUser }: AdminPaymentMana
                       {/* Account Number */}
                       <div className="space-y-1">
                         <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block">
-                          অ্যাকাউন্ট নম্বর <span className="text-rose-500">*</span>
+                          {isBanglaQr ? (
+                            'মার্চেন্ট আইডি / নম্বর (ঐচ্ছিক)'
+                          ) : (
+                            <>অ্যাকাউন্ট নম্বর <span className="text-rose-500">*</span></>
+                          )}
                         </label>
                         <input
                           type="text"
                           value={cfg.accountNumber || ''}
                           onChange={(e) => updateMethodField(mKey, 'accountNumber', e.target.value)}
-                          placeholder="01XXXXXXXXX"
+                          placeholder={isBanglaQr ? 'মার্চেন্ট আইডি বা নম্বর (যদি থাকে)' : '01XXXXXXXXX'}
                           className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 font-mono text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
                         />
                       </div>
@@ -588,7 +783,7 @@ export default function AdminPaymentManagement({ currentUser }: AdminPaymentMana
                           type="text"
                           value={cfg.accountType || ''}
                           onChange={(e) => updateMethodField(mKey, 'accountType', e.target.value)}
-                          placeholder="Personal (Send Money)"
+                          placeholder={isBanglaQr ? 'Bangla QR (যেকোনো ব্যাংক/MFS)' : 'Personal (Send Money)'}
                           className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
                         />
                       </div>
@@ -606,6 +801,96 @@ export default function AdminPaymentManagement({ currentUser }: AdminPaymentMana
                         placeholder="মেধা এক্সাম অফিসিয়াল"
                         className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
                       />
+                    </div>
+
+                    {/* QR Upload Image Option */}
+                    <div className={`p-3.5 rounded-xl border space-y-3 ${
+                      isBanglaQr
+                        ? 'bg-emerald-50/60 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/60'
+                        : 'bg-slate-50/70 dark:bg-slate-900/40 border-slate-200/80 dark:border-slate-700/70'
+                    }`}>
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-slate-800 dark:text-slate-200">
+                          <QrCode className={`h-4 w-4 ${isBanglaQr ? 'text-emerald-600 dark:text-emerald-400' : 'text-primary'}`} />
+                          <span>QR Upload Image ({isBanglaQr ? 'Bangla QR কোড ছবি' : 'QR কোড ছবি - ঐচ্ছিক'})</span>
+                        </div>
+
+                        {isSavedThisQr && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-500/15 px-2 py-0.5 rounded-full">
+                            <CheckCircle2 className="h-3 w-3" />
+                            <span>QR সংরক্ষিত হয়েছে</span>
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
+                        {/* QR Thumbnail Preview */}
+                        <div className="w-24 h-24 rounded-xl bg-white border border-slate-200 dark:border-slate-700 flex items-center justify-center p-1.5 shrink-0 shadow-2xs overflow-hidden">
+                          {cfg.qrImageUrl ? (
+                            <img
+                              src={cfg.qrImageUrl}
+                              alt={`${cfg.name} QR Code`}
+                              className="w-full h-full object-contain"
+                            />
+                          ) : (
+                            <div className="text-center text-slate-300 dark:text-slate-600 flex flex-col items-center gap-1">
+                              <QrCode className="h-8 w-8" />
+                              <span className="text-[9px] font-bold text-slate-400">No QR</span>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Upload Controls & Optional URL Input */}
+                        <div className="flex-1 w-full space-y-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <label className={`px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs ${
+                              isUploadingThisQr
+                                ? 'bg-slate-200 dark:bg-slate-700 text-slate-500 cursor-wait'
+                                : isBanglaQr
+                                ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                                : 'bg-slate-900 hover:bg-slate-800 dark:bg-primary dark:hover:bg-primary/90 text-white'
+                            }`}>
+                              {isUploadingThisQr ? (
+                                <>
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  <span>আপলোড হচ্ছে ({qrUploadProgress}%)</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Upload className="h-3.5 w-3.5" />
+                                  <span>{cfg.qrImageUrl ? 'নতুন QR ছবি আপলোড' : 'QR ছবি আপলোড করুন'}</span>
+                                </>
+                              )}
+                              <input
+                                type="file"
+                                accept="image/png,image/jpeg,image/jpg,image/webp"
+                                disabled={isUploadingThisQr}
+                                onChange={(e) => handleQrFileUpload(mKey, e)}
+                                className="sr-only"
+                              />
+                            </label>
+
+                            {cfg.qrImageUrl && !isUploadingThisQr && (
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveQrImage(mKey)}
+                                className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                <span>মুছুন</span>
+                              </button>
+                            )}
+                          </div>
+
+                          <input
+                            type="text"
+                            value={cfg.qrImageUrl || ''}
+                            onChange={(e) => updateMethodField(mKey, 'qrImageUrl', e.target.value)}
+                            placeholder="অথবা QR ছবির সরাসরি লিংক (Image URL) দিন"
+                            className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] text-slate-700 dark:text-slate-200 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                          />
+                        </div>
+                      </div>
                     </div>
 
                     {/* Instruction Textarea */}
@@ -702,7 +987,10 @@ export default function AdminPaymentManagement({ currentUser }: AdminPaymentMana
               <div className="flex justify-between">
                 <span className="text-slate-500">TrxID:</span>
                 <span className="font-mono font-black text-slate-900 dark:text-white">
-                  {selectedReqForAction.request.transactionId}
+                  {selectedReqForAction.request.paymentMethod === 'bangla_qr' &&
+                  selectedReqForAction.request.transactionId?.startsWith('BQR-')
+                    ? 'QR পেমেন্ট (TrxID নেই)'
+                    : selectedReqForAction.request.transactionId}
                 </span>
               </div>
             </div>

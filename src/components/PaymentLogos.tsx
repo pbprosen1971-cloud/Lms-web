@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
+import React, { useState } from 'react';
+import { QrCode, Download, ZoomIn, X } from 'lucide-react';
 
 /**
  * Official bKash Logo
@@ -165,6 +166,21 @@ export function UpayLogo({ className = 'h-7 w-auto' }: { className?: string }) {
 }
 
 /**
+ * Official Bangla QR Logo
+ * Exact official Bangla QR logo asset with zero distortion
+ */
+export function BanglaQRLogo({ className = 'h-7 w-auto' }: { className?: string }) {
+  return (
+    <img
+      src="/assets/aistudio/bangla-qr_2140fd9f.webp"
+      alt="Bangla QR"
+      className={`${className} object-contain`}
+      draggable={false}
+    />
+  );
+}
+
+/**
  * Helper to render the appropriate official logo based on method key
  */
 export function PaymentMethodLogo({
@@ -183,6 +199,8 @@ export function PaymentMethodLogo({
       return <RocketLogo className={className} />;
     case 'upay':
       return <UpayLogo className={className} />;
+    case 'bangla_qr':
+      return <BanglaQRLogo className={className} />;
     default:
       return null;
   }
@@ -206,7 +224,179 @@ export function PaymentPartnersBar() {
       <div className="h-7 sm:h-9 px-2 sm:px-3 py-0.5 sm:py-1 bg-white rounded-lg sm:rounded-xl border border-slate-700/50 shadow-sm flex items-center justify-center">
         <UpayLogo className="h-4 sm:h-6 w-auto" />
       </div>
+      <div className="h-7 sm:h-9 px-2 sm:px-3 py-0.5 sm:py-1 bg-white rounded-lg sm:rounded-xl border border-slate-700/50 shadow-sm flex items-center justify-center">
+        <BanglaQRLogo className="h-4 sm:h-6 w-auto" />
+      </div>
     </div>
+  );
+}
+
+/**
+ * PaymentQrDisplay - renders Admin-uploaded QR code cleanly across all payment checkout modals
+ * with click-to-zoom lightbox and one-tap device download (no window.open).
+ */
+export function PaymentQrDisplay({
+  qrImageUrl,
+  methodKey,
+  methodName,
+  accentColor = '#006A4E'
+}: {
+  qrImageUrl?: string;
+  methodKey: string;
+  methodName: string;
+  accentColor?: string;
+}) {
+  const [zoomed, setZoomed] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+
+  const cleanUrl = (qrImageUrl || '').trim();
+  if (!cleanUrl) {
+    if (methodKey === 'bangla_qr') {
+      return (
+        <div className="p-3.5 rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-center space-y-1">
+          <QrCode className="h-6 w-6 text-amber-600 dark:text-amber-400 mx-auto" />
+          <p className="text-xs font-bold text-amber-800 dark:text-amber-300">
+            এডমিন প্যানেল থেকে এখনো {methodName} QR ছবি আপলোড করা হয়নি।
+          </p>
+        </div>
+      );
+    }
+    return null;
+  }
+
+  const handleDownloadQr = async () => {
+    if (downloading) return;
+    setDownloading(true);
+    const fileName = `${methodKey || 'payment'}-qr-medha-exam.png`;
+    try {
+      if (cleanUrl.startsWith('data:')) {
+        const a = document.createElement('a');
+        a.href = cleanUrl;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      } else {
+        const res = await fetch(cleanUrl, { mode: 'cors' });
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 2500);
+      }
+    } catch {
+      const a = document.createElement('a');
+      a.href = cleanUrl;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-700 shadow-2xs flex flex-col items-center text-center space-y-2.5">
+        <div
+          className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold"
+          style={{
+            backgroundColor: `${accentColor}15`,
+            color: accentColor,
+          }}
+        >
+          <QrCode className="h-3.5 w-3.5" />
+          <span>{methodName} QR কোড স্ক্যান করে পেমেন্ট করুন</span>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setZoomed(true)}
+          className="group relative p-2 rounded-2xl bg-white border border-slate-200 shadow-xs hover:shadow-md transition-all cursor-zoom-in"
+          title="QR কোড বড় করে দেখুন"
+        >
+          <img
+            src={cleanUrl}
+            alt={`${methodName} QR Code`}
+            className="w-40 h-40 sm:w-44 sm:h-44 object-contain rounded-lg"
+          />
+          <span className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-slate-900/75 text-white opacity-85 group-hover:opacity-100 transition-opacity">
+            <ZoomIn className="h-3.5 w-3.5" />
+          </span>
+        </button>
+
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <button
+            type="button"
+            onClick={() => setZoomed(true)}
+            className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <ZoomIn className="h-3.5 w-3.5" />
+            <span>বড় করে দেখুন</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleDownloadQr}
+            disabled={downloading}
+            style={{ backgroundColor: accentColor }}
+            className="px-3 py-1.5 rounded-xl text-white text-[11px] font-bold inline-flex items-center gap-1.5 hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-60"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>{downloading ? 'ডাউনলোড হচ্ছে...' : 'QR ডাউনলোড'}</span>
+          </button>
+        </div>
+      </div>
+
+      {zoomed && (
+        <div
+          onClick={() => setZoomed(false)}
+          className="fixed inset-0 z-[100] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative bg-white rounded-3xl p-5 sm:p-6 max-w-sm w-full shadow-2xl border border-slate-200 text-center space-y-4"
+          >
+            <button
+              type="button"
+              onClick={() => setZoomed(false)}
+              className="absolute top-3 right-3 p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
+              aria-label="বন্ধ করুন"
+            >
+              <X className="h-4 w-4" />
+            </button>
+
+            <div className="space-y-1 pt-1">
+              <h4 className="text-sm font-black text-slate-900">{methodName} Payment QR</h4>
+              <p className="text-[11px] text-slate-500">আপনার অ্যাপ দিয়ে QR কোডটি স্ক্যান করুন</p>
+            </div>
+
+            <div className="p-3 rounded-2xl bg-white border border-slate-200 flex items-center justify-center">
+              <img
+                src={cleanUrl}
+                alt={`${methodName} QR Code Full View`}
+                className="w-64 h-64 sm:w-72 sm:h-72 object-contain"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={handleDownloadQr}
+              disabled={downloading}
+              style={{ backgroundColor: accentColor }}
+              className="w-full py-2.5 rounded-xl text-white text-xs font-extrabold inline-flex items-center justify-center gap-2 hover:opacity-90 cursor-pointer"
+            >
+              <Download className="h-4 w-4" />
+              <span>{downloading ? 'ডাউনলোড হচ্ছে...' : 'গ্যালারিতে QR সেভ করুন'}</span>
+            </button>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 

@@ -3933,12 +3933,17 @@ export default function AdminJobExamBatchManager({
                         <strong>শিক্ষার্থী:</strong> {p.userName} ({p.userEmail})
                       </span>
                       <span>
-                        <strong>মাধ্যম:</strong> <span className="uppercase font-bold">{p.paymentMethod}</span>
+                        <strong>মাধ্যম:</strong>{' '}
+                        <span className="uppercase font-bold">
+                          {p.paymentMethod === 'bangla_qr' ? 'Bangla QR' : p.paymentMethod}
+                        </span>
                       </span>
                       <span>
                         <strong>TrxID:</strong>{' '}
                         <code className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-900 font-bold text-indigo-600 dark:text-indigo-400">
-                          {p.transactionId}
+                          {p.paymentMethod === 'bangla_qr' && p.transactionId?.startsWith('BQR-')
+                            ? 'QR পেমেন্ট (TrxID নেই)'
+                            : p.transactionId}
                         </code>
                       </span>
                       <span>

@@ -376,7 +376,7 @@ export interface WrongQuestionRecord {
 // MANUAL MOBILE BANKING PAYMENT SYSTEM TYPES
 // ==========================================
 
-export type PaymentMethodType = 'bkash' | 'nagad' | 'upay' | 'rocket';
+export type PaymentMethodType = 'bkash' | 'nagad' | 'upay' | 'rocket' | 'bangla_qr';
 
 export interface PaymentMethodConfig {
   id: PaymentMethodType;
@@ -388,6 +388,7 @@ export interface PaymentMethodConfig {
   accountType?: string; // 'Personal (Send Money)' | 'Merchant' | 'Agent'
   instruction: string;
   brandColor: string;
+  qrImageUrl?: string;
 }
 
 export interface PaymentPlan {

@@ -63,8 +63,30 @@ export const DEFAULT_PAYMENT_CONFIGS: Record<PaymentMethodType, PaymentMethodCon
     accountType: 'Personal (Send Money)',
     instruction: 'রকেট অ্যাপ বা *322# ডায়াল করে Send Money করুন এবং ট্রানজেকশন আইডি প্রদান করুন।',
     brandColor: '#8C3494'
+  },
+  bangla_qr: {
+    id: 'bangla_qr',
+    name: 'Bangla QR',
+    nameBn: 'বাংলা QR',
+    enabled: true,
+    accountNumber: '',
+    accountName: 'মেধা এক্সাম অফিসিয়াল',
+    accountType: 'Bangla QR (যেকোনো ব্যাংক/MFS)',
+    instruction: 'যেকোনো মোবাইল ব্যাংকিং (bKash, Nagad, Rocket, Upay) বা ব্যাংক অ্যাপ থেকে নিচের Bangla QR কোডটি স্ক্যান করে পেমেন্ট করুন। সফল লেনদেনের পর প্রেরক নম্বর লিখে সাবমিট করুন (TrxID প্রয়োজন নেই)।',
+    brandColor: '#006A4E',
+    qrImageUrl: ''
   }
 };
+
+function mergeWithDefaults(data: Record<string, any> | undefined): Record<PaymentMethodType, PaymentMethodConfig> {
+  return {
+    bkash: { ...DEFAULT_PAYMENT_CONFIGS.bkash, ...(data?.bkash || {}) },
+    nagad: { ...DEFAULT_PAYMENT_CONFIGS.nagad, ...(data?.nagad || {}) },
+    upay: { ...DEFAULT_PAYMENT_CONFIGS.upay, ...(data?.upay || {}) },
+    rocket: { ...DEFAULT_PAYMENT_CONFIGS.rocket, ...(data?.rocket || {}) },
+    bangla_qr: { ...DEFAULT_PAYMENT_CONFIGS.bangla_qr, ...(data?.bangla_qr || {}) }
+  };
+}
 
 /**
  * Subscribe to Admin-configured Payment Methods from siteSettings/paymentMethods
@@ -78,13 +100,7 @@ export function subscribePaymentMethods(
     docRef,
     (snapshot) => {
       if (snapshot.exists()) {
-        const data = snapshot.data();
-        const merged: Record<PaymentMethodType, PaymentMethodConfig> = {
-          bkash: { ...DEFAULT_PAYMENT_CONFIGS.bkash, ...(data.bkash || {}) },
-          nagad: { ...DEFAULT_PAYMENT_CONFIGS.nagad, ...(data.nagad || {}) },
-          upay: { ...DEFAULT_PAYMENT_CONFIGS.upay, ...(data.upay || {}) },
-          rocket: { ...DEFAULT_PAYMENT_CONFIGS.rocket, ...(data.rocket || {}) }
-        };
+        const merged = mergeWithDefaults(snapshot.data());
         try {
           localStorage.setItem('cached_payment_methods', JSON.stringify(merged));
         } catch (e) {}
@@ -99,7 +115,7 @@ export function subscribePaymentMethods(
       try {
         const cached = localStorage.getItem('cached_payment_methods');
         if (cached) {
-          callback(JSON.parse(cached));
+          callback(mergeWithDefaults(JSON.parse(cached)));
           return;
         }
       } catch (e) {}
@@ -116,13 +132,7 @@ export async function getPaymentMethods(): Promise<Record<PaymentMethodType, Pay
     const docRef = doc(db, 'siteSettings', 'paymentMethods');
     const snap = await getDoc(docRef);
     if (snap.exists()) {
-      const data = snap.data();
-      return {
-        bkash: { ...DEFAULT_PAYMENT_CONFIGS.bkash, ...(data.bkash || {}) },
-        nagad: { ...DEFAULT_PAYMENT_CONFIGS.nagad, ...(data.nagad || {}) },
-        upay: { ...DEFAULT_PAYMENT_CONFIGS.upay, ...(data.upay || {}) },
-        rocket: { ...DEFAULT_PAYMENT_CONFIGS.rocket, ...(data.rocket || {}) }
-      };
+      return mergeWithDefaults(snap.data());
     }
   } catch (err) {
     console.warn("Error in getPaymentMethods:", err);
@@ -169,14 +179,24 @@ export async function createPaymentRequest(data: {
   note?: string;
 }): Promise<{ success: boolean; id?: string; error?: string }> {
   try {
-    const cleanTrx = data.transactionId.trim().toUpperCase();
+    const isQrMethod = data.paymentMethod === 'bangla_qr';
+    const rawTrx = data.transactionId.trim().toUpperCase();
+    const cleanTrx =
+      isQrMethod && !rawTrx
+        ? `BQR-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`
+        : rawTrx;
     const cleanSender = data.senderNumber.trim();
 
-    if (!cleanTrx) {
+    if (!isQrMethod && !cleanTrx) {
       return { success: false, error: 'ট্রানজেকশন আইডি (TrxID) অবশ্যই প্রদান করতে হবে।' };
     }
     if (!cleanSender) {
-      return { success: false, error: 'যে নম্বর থেকে টাকা পাঠিয়েছেন তা উল্লেখ করুন।' };
+      return {
+        success: false,
+        error: isQrMethod
+          ? 'যে মোবাইল নম্বর অথবা ব্যাংক থেকে টাকা পাঠিয়েছেন তা উল্লেখ করুন।'
+          : 'যে নম্বর থেকে টাকা পাঠিয়েছেন তা উল্লেখ করুন।',
+      };
     }
 
     // 1. Check for duplicate Transaction ID

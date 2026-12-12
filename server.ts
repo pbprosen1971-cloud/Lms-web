@@ -353,14 +353,22 @@ async function startServer() {
         return res.status(401).json({ success: false, message: "অবৈধ বা মেয়াদোত্তীর্ণ সেশন। পুনরায় লগইন করুন।" });
       }
 
-      const { courseId, transactionId, senderNumber, amount, couponCode } = req.body || {};
+      const { courseId, transactionId, senderNumber, paymentMethod, amount, couponCode } = req.body || {};
       const cleanCourseId = String(courseId || "").trim();
       const cleanTrx = String(transactionId || "").trim().toUpperCase();
       const cleanSender = String(senderNumber || "").trim();
+      const cleanMethod = String(paymentMethod || "").trim();
       const cleanCoupon = String(couponCode || "").trim().toUpperCase().replace(/\s+/g, "");
+      const minSenderLen = cleanMethod === "bangla_qr" ? 2 : 6;
 
-      if (!cleanCourseId || cleanTrx.length < 3 || cleanSender.length < 6) {
-        return res.status(400).json({ success: false, message: "সঠিক কোর্স, TrxID এবং প্রেরক নম্বর প্রদান করুন।" });
+      if (!cleanCourseId || cleanTrx.length < 3 || cleanSender.length < minSenderLen) {
+        return res.status(400).json({
+          success: false,
+          message:
+            cleanMethod === "bangla_qr"
+              ? "সঠিক কোর্স এবং প্রেরক মোবাইল নম্বর অথবা ব্যাংক নাম প্রদান করুন।"
+              : "সঠিক কোর্স, TrxID এবং প্রেরক নম্বর প্রদান করুন।",
+        });
       }
 
       const { projectId, databaseId } = getFirebasePublicConfig();

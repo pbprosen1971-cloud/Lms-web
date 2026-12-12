@@ -1309,15 +1309,25 @@ export async function submitJobExamPurchaseRequest(data: {
       return { success: false, error: 'পেমেন্ট সাবমিট করতে পুনরায় লগইন করুন।' };
     }
 
-    const cleanTrx = sanitizeText(data.transactionId).toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    const isQrMethod = data.paymentMethod === 'bangla_qr';
+    const rawTrx = sanitizeText(data.transactionId).toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    const cleanTrx =
+      isQrMethod && !rawTrx
+        ? `BQR-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`
+        : rawTrx;
     const cleanSender = sanitizeText(data.senderNumber);
     const cleanInputCoupon = sanitizeText(data.couponCode || '').toUpperCase().replace(/\s+/g, '');
 
-    if (cleanTrx.length < 3) {
+    if (!isQrMethod && cleanTrx.length < 3) {
       return { success: false, error: 'সঠিক ট্রানজেকশন আইডি (TrxID) প্রদান করুন।' };
     }
-    if (cleanSender.length < 6) {
-      return { success: false, error: 'সঠিক প্রেরক মোবাইল নম্বর প্রদান করুন।' };
+    if (cleanSender.length < (isQrMethod ? 2 : 6)) {
+      return {
+        success: false,
+        error: isQrMethod
+          ? 'যে মোবাইল নম্বর অথবা ব্যাংক থেকে টাকা পাঠিয়েছেন তা লিখুন।'
+          : 'সঠিক প্রেরক মোবাইল নম্বর প্রদান করুন।',
+      };
     }
 
     const baseFee = Math.max(0, Number(data.course.fee || 0));
