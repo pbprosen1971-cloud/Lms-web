@@ -8,6 +8,52 @@ import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { PlatformSettings, WelcomePopupImageSize } from '../types';
 
 export const PLATFORM_CONFIG_PATH = 'siteSettings/platformConfig';
+const SITE_LOGO_CACHE_KEY = 'medha_custom_site_logo';
+
+let globalSiteLogoUrl: string = (() => {
+  try {
+    return (typeof window !== 'undefined' && window.localStorage.getItem(SITE_LOGO_CACHE_KEY)) || '';
+  } catch {
+    return '';
+  }
+})();
+
+const siteLogoListeners = new Set<() => void>();
+
+export function getGlobalSiteLogoUrl(): string {
+  return globalSiteLogoUrl;
+}
+
+export function subscribeGlobalSiteLogo(listener: () => void): () => void {
+  siteLogoListeners.add(listener);
+  return () => {
+    siteLogoListeners.delete(listener);
+  };
+}
+
+export function setGlobalSiteLogoUrl(rawUrl?: string | null): void {
+  const next = typeof rawUrl === 'string' ? rawUrl.trim().slice(0, 500) : '';
+  if (next === globalSiteLogoUrl) return;
+  globalSiteLogoUrl = next;
+  try {
+    if (typeof window !== 'undefined') {
+      if (next) {
+        window.localStorage.setItem(SITE_LOGO_CACHE_KEY, next);
+      } else {
+        window.localStorage.removeItem(SITE_LOGO_CACHE_KEY);
+      }
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
+  siteLogoListeners.forEach((cb) => {
+    try {
+      cb();
+    } catch {
+      // Ignore listener errors
+    }
+  });
+}
 
 export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
   maintenanceMode: false,
@@ -16,6 +62,7 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
     'সেবার মান আরও উন্নত করতে সিস্টেমে জরুরি রক্ষণাবেক্ষণ ও আপডেটের কাজ চলছে। অনুগ্রহ করে কিছুক্ষণ পর পুনরায় চেষ্টা করুন।',
   siteName: 'মেধা এক্সাম',
   siteTagline: 'Job Exam Portal',
+  siteLogoUrl: '',
   defaultTheme: 'light',
   seoTitle: 'Medha Exam – সরকারি চাকরির অনলাইন মডেল টেস্ট',
   seoDescription:
@@ -63,6 +110,7 @@ export function normalizePlatformSettings(raw?: Partial<PlatformSettings> | null
     maintenanceMessage: boundedString(raw?.maintenanceMessage, d.maintenanceMessage, 1000),
     siteName: boundedString(raw?.siteName, d.siteName, 100),
     siteTagline: boundedString(raw?.siteTagline, d.siteTagline, 160),
+    siteLogoUrl: optionalBoundedString(raw?.siteLogoUrl, 500),
     defaultTheme: raw?.defaultTheme === 'dark' ? 'dark' : 'light',
     seoTitle: boundedString(raw?.seoTitle, d.seoTitle, 160),
     seoDescription: boundedString(raw?.seoDescription, d.seoDescription, 400),
@@ -94,10 +142,13 @@ export function subscribeToPlatformSettings(
     ref,
     (snap) => {
       if (!snap.exists()) {
+        setGlobalSiteLogoUrl('');
         callback(DEFAULT_PLATFORM_SETTINGS);
         return;
       }
-      callback(normalizePlatformSettings(snap.data() as Partial<PlatformSettings>));
+      const normalized = normalizePlatformSettings(snap.data() as Partial<PlatformSettings>);
+      setGlobalSiteLogoUrl(normalized.siteLogoUrl || '');
+      callback(normalized);
     },
     (err) => {
       console.warn('Error subscribing to siteSettings/platformConfig:', err);
@@ -118,6 +169,7 @@ export async function savePlatformSettings(
     maintenanceMessage: normalized.maintenanceMessage,
     siteName: normalized.siteName,
     siteTagline: normalized.siteTagline,
+    siteLogoUrl: normalized.siteLogoUrl || '',
     defaultTheme: normalized.defaultTheme,
     seoTitle: normalized.seoTitle,
     seoDescription: normalized.seoDescription,
@@ -142,6 +194,7 @@ export async function savePlatformSettings(
 
   try {
     await setDoc(ref, payload);
+    setGlobalSiteLogoUrl(payload.siteLogoUrl || '');
     return payload;
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, PLATFORM_CONFIG_PATH);
@@ -155,5 +208,6 @@ export async function resetPlatformSettings(adminIdentity: string): Promise<Plat
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, PLATFORM_CONFIG_PATH);
   }
+  setGlobalSiteLogoUrl('');
   return savePlatformSettings(DEFAULT_PLATFORM_SETTINGS, adminIdentity);
 }

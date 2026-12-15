@@ -659,6 +659,7 @@ export interface PlatformSettings {
   maintenanceMessage: string;
   siteName: string;
   siteTagline: string;
+  siteLogoUrl?: string;
   defaultTheme: 'light' | 'dark';
   seoTitle: string;
   seoDescription: string;

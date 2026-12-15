@@ -466,6 +466,7 @@
         "maintenanceMessage": { "type": "string", "maxLength": 1000 },
         "siteName": { "type": "string", "maxLength": 100 },
         "siteTagline": { "type": "string", "maxLength": 160 },
+        "siteLogoUrl": { "type": "string", "maxLength": 500 },
         "defaultTheme": { "type": "string", "enum": ["light", "dark"] },
         "seoTitle": { "type": "string", "maxLength": 160 },
         "seoDescription": { "type": "string", "maxLength": 400 },

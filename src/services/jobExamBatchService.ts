@@ -621,6 +621,11 @@ export async function fetchJobExamQuestionsForStudent(
 export async function fetchJobExamQuestionsWithKeysAdmin(
   examId: string
 ): Promise<JobExamQuestionWithKey[]> {
+  const adminEmail = (auth.currentUser?.email || '').toLowerCase().trim();
+  if (adminEmail !== 'pbprosen1971@gmail.com') {
+    throw new Error('শুধুমাত্র অনুমোদিত এডমিন প্রশ্ন ও উত্তরপত্র লোড করতে পারবেন।');
+  }
+
   const [qSnap, keySnap] = await Promise.all([
     getDocs(query(collection(db, 'jobExamQuestions'), where('examId', '==', examId))),
     getDoc(doc(db, 'jobExamAnswerKeys', examId)),
@@ -1457,6 +1462,73 @@ export async function submitJobExamPurchaseRequest(data: {
     return {
       success: false,
       error: err?.message || 'পেমেন্ট সাবমিট করতে সমস্যা হয়েছে। আবার চেষ্টা করুন।',
+    };
+  }
+}
+
+export async function enrollFreeJobCourse(data: {
+  userId: string;
+  userName: string;
+  userEmail: string;
+  course: JobExamCourse;
+}): Promise<{ success: boolean; enrollment?: JobExamEnrollment; error?: string }> {
+  try {
+    const fbUser = auth.currentUser;
+    if (!fbUser || fbUser.uid !== data.userId) {
+      return { success: false, error: 'ভর্তি কনফার্ম করতে পুনরায় লগইন করুন।' };
+    }
+
+    const courseSnap = await getDoc(doc(db, 'jobExamCourses', data.course.id));
+    if (!courseSnap.exists()) {
+      return { success: false, error: 'কোর্সটি খুঁজে পাওয়া যায়নি।' };
+    }
+    const courseData = courseSnap.data() as JobExamCourse;
+    if (courseData.status !== 'published') {
+      return { success: false, error: 'কোর্সটি বর্তমানে প্রকাশিত অবস্থায় নেই।' };
+    }
+    if (Number(courseData.fee) !== 0) {
+      return {
+        success: false,
+        error: 'এই কোর্সটির নির্দিষ্ট ফি রয়েছে। অনুগ্রহ করে পেমেন্ট সম্পন্ন করুন।',
+      };
+    }
+
+    const enrollId = `${data.userId}_${data.course.id}`;
+    const enrollRef = doc(db, 'jobExamEnrollments', enrollId);
+    const existingSnap = await getDoc(enrollRef);
+    if (existingSnap.exists()) {
+      const existingData = existingSnap.data() as JobExamEnrollment;
+      if (existingData.status === 'active') {
+        return { success: true, enrollment: existingData };
+      }
+      return {
+        success: false,
+        error: 'আপনার এনরোলমেন্ট বর্তমানে স্থগিত রয়েছে। এডমিনের সাথে যোগাযোগ করুন।',
+      };
+    }
+
+    const nowIso = new Date().toISOString();
+    const enrollment: JobExamEnrollment = {
+      id: enrollId,
+      userId: data.userId,
+      userName: sanitizeText(data.userName || 'শিক্ষার্থী').slice(0, 120) || 'শিক্ষার্থী',
+      userEmail: sanitizeText(data.userEmail || '').slice(0, 160),
+      courseId: data.course.id,
+      courseTitle: String(courseData.title || data.course.title || '').slice(0, 200),
+      purchaseId: `FREE-${data.course.id}`.slice(0, 140),
+      amount: 0,
+      status: 'active',
+      grantedAt: nowIso,
+      grantedBy: 'Auto (Free Course)',
+    };
+
+    await setDoc(enrollRef, enrollment);
+    return { success: true, enrollment };
+  } catch (err: any) {
+    console.error('enrollFreeJobCourse failed:', err);
+    return {
+      success: false,
+      error: err?.message || 'ভর্তি কনফার্ম করতে সমস্যা হয়েছে। আবার চেষ্টা করুন।',
     };
   }
 }

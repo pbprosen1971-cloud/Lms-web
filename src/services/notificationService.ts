@@ -14,6 +14,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { BroadcastNotification, BannerNoticeSettings } from '../types';
+import { getGlobalSiteLogoUrl } from './platformSettingsService';
 
 // VAPID Public Key provided for Firebase Cloud Messaging
 export const FCM_VAPID_KEY = 'BNHEPtN6xQGJFBxIEdzdNWKgnMwxf-tiziTNO1H51xNLXRf5qG6E21vGMsfc4FH2JzoU5CttO7BdyHRc22yzXvA';
@@ -142,7 +143,7 @@ export async function setupForegroundMessageListener(
       try {
         new Notification(title, {
           body,
-          icon: '/logo.svg',
+          icon: getGlobalSiteLogoUrl() || '/logo.svg',
           data: { url }
         });
       } catch (e) {}
@@ -282,13 +283,14 @@ export function setupGlobalRealtimeNotificationWatcher(
 
           // Only trigger popup for fresh notifications created after app mounted (or within last 3 mins)
           if (createdAtMs > appStartTime - 180000) {
+            const activeLogoIcon = getGlobalSiteLogoUrl() || '/logo.svg';
             const notifItem: BroadcastNotification = {
               id: docId,
               title: data.title || '',
               body: data.body || '',
               url: data.url || '/',
               tag: data.tag || 'general',
-              icon: data.icon || '/logo.svg',
+              icon: data.icon || activeLogoIcon,
               sentBy: data.sentBy || '',
               recipientCount: data.recipientCount || 0,
               createdAt: data.createdAt || ''
@@ -303,8 +305,8 @@ export function setupGlobalRealtimeNotificationWatcher(
               try {
                 const nativeNotif = new Notification(notifItem.title, {
                   body: notifItem.body,
-                  icon: '/logo.svg',
-                  badge: '/logo.svg',
+                  icon: activeLogoIcon,
+                  badge: activeLogoIcon,
                   tag: docId,
                   data: { url: notifItem.url }
                 });
@@ -321,8 +323,8 @@ export function setupGlobalRealtimeNotificationWatcher(
                   navigator.serviceWorker.ready.then(reg => {
                     reg.showNotification(notifItem.title, {
                       body: notifItem.body,
-                      icon: '/logo.svg',
-                      badge: '/logo.svg',
+                      icon: activeLogoIcon,
+                      badge: activeLogoIcon,
                       tag: docId,
                       data: { url: notifItem.url }
                     });
@@ -363,12 +365,13 @@ export async function sendLocalTestNotification(): Promise<boolean> {
   }
 
   try {
+    const activeLogoIcon = getGlobalSiteLogoUrl() || '/logo.svg';
     if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
       const reg = await navigator.serviceWorker.ready;
       await reg.showNotification('মেধা এক্সাম টেস্ট নোটিফিকেশন', {
         body: 'অভিনন্দন! আপনার ডিভাইসে মেধা এক্সামের নোটিফিকেশন সিস্টেম সফলভাবে কাজ করছে।',
-        icon: '/logo.svg',
-        badge: '/logo.svg',
+        icon: activeLogoIcon,
+        badge: activeLogoIcon,
         tag: 'medha-test-notification',
         vibrate: [200, 100, 200],
         data: { url: '/' }
@@ -377,7 +380,7 @@ export async function sendLocalTestNotification(): Promise<boolean> {
     } else {
       new Notification('মেধা এক্সাম টেস্ট নোটিফিকেশন', {
         body: 'অভিনন্দন! আপনার ডিভাইসে মেধা এক্সামের নোটিফিকেশন সিস্টেম সফলভাবে কাজ করছে।',
-        icon: '/logo.svg',
+        icon: activeLogoIcon,
         tag: 'medha-test-notification'
       });
       return true;

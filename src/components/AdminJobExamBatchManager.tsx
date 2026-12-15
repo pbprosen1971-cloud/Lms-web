@@ -3,8 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import Cropper, { Area } from 'react-easy-crop';
+import { onAuthStateChanged } from 'firebase/auth';
 import {
   Briefcase,
   Plus,
@@ -17,6 +18,7 @@ import {
   AlertCircle,
   AlertTriangle,
   FileSpreadsheet,
+  FileDown,
   Download,
   Clock,
   Award,
@@ -40,7 +42,10 @@ import {
   CheckSquare,
   Link2,
   RefreshCw,
+  FileText,
+  HelpCircle,
 } from 'lucide-react';
+import { toBengaliDigits } from '../lib/dateUtils';
 import { formatInlineRichText } from '../lib/formatInlineText';
 import { detectQuestionSubject } from '../lib/subjectClassifier';
 import { MathEditorField } from './MathEditorField';
@@ -87,6 +92,14 @@ import {
   sanitizeCourseSlugTyping,
 } from '../services/jobExamBatchService';
 import { uploadImageToCloudinary } from '../services/cloudinaryUploadService';
+import { auth } from '../lib/firebase';
+import { generateJobExamAttemptsPdfReport } from '../services/pdfReportService';
+import {
+  downloadJobExamQuestionPdf,
+  JobExamQuestionPdfMode,
+} from '../services/jobExamQuestionPdfService';
+
+const PRIMARY_ADMIN_EMAIL = 'pbprosen1971@gmail.com';
 
 interface AdminJobExamBatchManagerProps {
   currentUser?: UserProfile | null;
@@ -177,6 +190,22 @@ export default function AdminJobExamBatchManager({
   currentUser,
 }: AdminJobExamBatchManagerProps) {
   const adminIdentity = currentUser?.email || currentUser?.name || 'Admin';
+
+  const [authEmail, setAuthEmail] = useState<string>(
+    () => (auth.currentUser?.email || '').toLowerCase().trim()
+  );
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (fbUser) => {
+      setAuthEmail((fbUser?.email || '').toLowerCase().trim());
+    });
+    return () => unsub();
+  }, []);
+
+  const isVerifiedAdmin = useMemo(() => {
+    const currentEmail = (currentUser?.email || '').toLowerCase().trim();
+    return currentEmail === PRIMARY_ADMIN_EMAIL || authEmail === PRIMARY_ADMIN_EMAIL;
+  }, [currentUser?.email, authEmail]);
 
   const [subTab, setSubTab] = useState<AdminSubTab>('courses');
 
@@ -1065,6 +1094,14 @@ export default function AdminJobExamBatchManager({
   const [attemptCourseFilter, setAttemptCourseFilter] = useState<string>('all');
   const [attemptExamFilter, setAttemptExamFilter] = useState<string>('all');
   const [attemptSearch, setAttemptSearch] = useState('');
+  const [isGeneratingAttemptsPdf, setIsGeneratingAttemptsPdf] = useState(false);
+
+  // Admin-only Question Set PDF Download modal & state
+  const [isQuestionPdfModalOpen, setIsQuestionPdfModalOpen] = useState(false);
+  const [downloadingQuestionPdfMode, setDownloadingQuestionPdfMode] =
+    useState<JobExamQuestionPdfMode | null>(null);
+  const [questionPdfProgress, setQuestionPdfProgress] = useState<string>('');
+  const [questionPdfScope, setQuestionPdfScope] = useState<'all' | 'displayed'>('all');
 
   const pendingPurchasesCount = purchases.filter((p) => p.status === 'pending').length;
 
@@ -1104,6 +1141,130 @@ export default function AdminJobExamBatchManager({
         .map((a) => [a.examId, { id: a.examId, title: a.examTitle }] as const)
     ).values()
   );
+
+  const handleDownloadAttemptsPdf = async () => {
+    if (!isVerifiedAdmin) {
+      showToast('error', 'শুধুমাত্র এডমিন এই রেজাল্ট শীট PDF ডাউনলোড করতে পারবেন।');
+      return;
+    }
+    if (filteredAttempts.length === 0) {
+      showToast('error', 'ডাউনলোড করার জন্য কোনো ফলাফল পাওয়া যায়নি।');
+      return;
+    }
+
+    setIsGeneratingAttemptsPdf(true);
+    try {
+      const courseTitlesById: Record<string, string> = {};
+      courses.forEach((c) => {
+        courseTitlesById[c.id] = c.title;
+      });
+      const selectedCourseTitle =
+        attemptCourseFilter === 'all'
+          ? 'সকল কোর্স'
+          : courseTitlesById[attemptCourseFilter] || 'নির্বাচিত কোর্স';
+      const selectedExamTitle =
+        attemptExamFilter === 'all'
+          ? 'সকল পরীক্ষা'
+          : uniqueExamsInAttempts.find((ex) => ex.id === attemptExamFilter)?.title || 'নির্বাচিত পরীক্ষা';
+      const safeAdminName =
+        currentUser?.name && !currentUser.name.includes('@')
+          ? currentUser.name
+          : 'মেধা এক্সাম এডমিন';
+
+      const ok = await generateJobExamAttemptsPdfReport(filteredAttempts, {
+        siteName: 'মেধা এক্সাম',
+        courseTitleFilter: selectedCourseTitle,
+        examTitleFilter: selectedExamTitle,
+        generatedBy: safeAdminName,
+        courseTitlesById,
+      });
+
+      if (ok) {
+        showToast('success', 'রেজাল্ট শীট PDF সফলভাবে ডাউনলোড হয়েছে (জিমেইল ছাড়া)।');
+      } else {
+        showToast('error', 'রেজাল্ট শীট PDF তৈরি করতে সমস্যা হয়েছে।');
+      }
+    } catch (err) {
+      console.error('Result sheet PDF error:', err);
+      showToast('error', 'রেজাল্ট শীট PDF তৈরি করতে সমস্যা হয়েছে।');
+    } finally {
+      setIsGeneratingAttemptsPdf(false);
+    }
+  };
+
+  const handleOpenQuestionPdfModal = () => {
+    if (!isVerifiedAdmin) {
+      showToast('error', 'শুধুমাত্র এডমিন প্রশ্ন সেট PDF ডাউনলোড করতে পারবেন।');
+      return;
+    }
+    if (!selectedTest || testQuestions.length === 0) {
+      showToast('error', 'ডাউনলোড করার জন্য এই পরীক্ষায় কোনো প্রশ্ন পাওয়া যায়নি।');
+      return;
+    }
+    const isFiltered =
+      (savedSubjectFilter !== 'all' || savedQuestionFilter !== 'all') &&
+      displayedSavedQuestions.length > 0 &&
+      displayedSavedQuestions.length < testQuestions.length;
+    setQuestionPdfScope(isFiltered ? 'displayed' : 'all');
+    setQuestionPdfProgress('');
+    setIsQuestionPdfModalOpen(true);
+  };
+
+  const handleDownloadQuestionPdf = async (mode: JobExamQuestionPdfMode) => {
+    if (!isVerifiedAdmin) {
+      showToast('error', 'শুধুমাত্র এডমিন প্রশ্ন সেট PDF ডাউনলোড করতে পারবেন।');
+      return;
+    }
+    if (!selectedTest || downloadingQuestionPdfMode) return;
+
+    const targetQuestions =
+      questionPdfScope === 'displayed' && displayedSavedQuestions.length > 0
+        ? displayedSavedQuestions
+        : testQuestions;
+
+    if (targetQuestions.length === 0) {
+      showToast('error', 'ডাউনলোড করার মতো কোনো প্রশ্ন পাওয়া যায়নি।');
+      return;
+    }
+
+    setDownloadingQuestionPdfMode(mode);
+    setQuestionPdfProgress('PDF প্রস্তুত করা হচ্ছে...');
+    try {
+      const filterLabel =
+        questionPdfScope === 'displayed' && savedSubjectFilter !== 'all'
+          ? savedSubjectFilter
+          : 'সকল বিষয়';
+
+      const ok = await downloadJobExamQuestionPdf({
+        courseTitle: selectedCourse?.title,
+        exam: selectedTest,
+        questions: targetQuestions,
+        mode,
+        filterLabel,
+        siteName: 'মেধা এক্সাম (Medha Exam)',
+        onProgress: (status) => setQuestionPdfProgress(status),
+      });
+
+      if (ok) {
+        showToast(
+          'success',
+          mode === 'questions_only'
+            ? 'প্রশ্ন ও অপশন PDF সফলভাবে ডাউনলোড হয়েছে!'
+            : 'প্রশ্ন, সঠিক উত্তর ও ব্যাখ্যাসহ PDF সফলভাবে ডাউনলোড হয়েছে!'
+        );
+        setIsQuestionPdfModalOpen(false);
+      }
+    } catch (err: any) {
+      console.error('Job exam question PDF download error:', err);
+      showToast(
+        'error',
+        err?.message || 'প্রশ্ন সেট PDF তৈরি করতে সমস্যা হয়েছে।'
+      );
+    } finally {
+      setDownloadingQuestionPdfMode(null);
+      setQuestionPdfProgress('');
+    }
+  };
 
   // Live readiness & per-question issue inspection for selected test
   const questionIssuesById = new Map<string, JobExamQuestionIssue>();
@@ -2381,7 +2542,7 @@ export default function AdminJobExamBatchManager({
                         <span>বিষয় / টপিক অনুযায়ী প্রশ্ন ফিল্টার করুন:</span>
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <select
                           value={savedSubjectFilter}
                           onChange={(e) => handleSelectSavedSubjectFilter(e.target.value)}
@@ -2402,6 +2563,17 @@ export default function AdminJobExamBatchManager({
                             className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-[11px] font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
                           >
                             রিসেট
+                          </button>
+                        )}
+                        {isVerifiedAdmin && (
+                          <button
+                            type="button"
+                            onClick={handleOpenQuestionPdfModal}
+                            className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white text-xs font-black flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
+                            title="শুধুমাত্র এডমিন: এই প্রশ্ন সেটের PDF ডাউনলোড করুন"
+                          >
+                            <FileDown className="h-3.5 w-3.5 shrink-0" />
+                            <span>Question PDF Download</span>
                           </button>
                         )}
                       </div>
@@ -4032,6 +4204,40 @@ export default function AdminJobExamBatchManager({
       {/* ================================================= */}
       {subTab === 'attempts' && (
         <div className="space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50 dark:bg-slate-900/60 px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700">
+            <div>
+              <h4 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
+                <BarChart3 className="h-4 w-4 text-emerald-600" />
+                <span>কোর্স ফলাফল ও রেজাল্ট শীট ({filteredAttempts.length})</span>
+              </h4>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                ফিল্টার করা সকল শিক্ষার্থীর ফলাফল পর্যালোচনা ও PDF রেজাল্ট শীট ডাউনলোড করুন (PDF-এ জিমেইল থাকবে না)।
+              </p>
+            </div>
+
+            {isVerifiedAdmin && (
+              <button
+                type="button"
+                onClick={handleDownloadAttemptsPdf}
+                disabled={isGeneratingAttemptsPdf || filteredAttempts.length === 0}
+                className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+                title="শুধুমাত্র এডমিন: জিমেইল আইডি ছাড়া রেজাল্ট শীট PDF ডাউনলোড করুন"
+              >
+                {isGeneratingAttemptsPdf ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <span>PDF তৈরি হচ্ছে...</span>
+                  </>
+                ) : (
+                  <>
+                    <FileDown className="h-4 w-4" />
+                    <span>রেজাল্ট শীট PDF Download ({filteredAttempts.length})</span>
+                  </>
+                )}
+              </button>
+            )}
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <select
               value={attemptCourseFilter}
@@ -4250,6 +4456,219 @@ export default function AdminJobExamBatchManager({
                 {isDeleting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 <span>হ্যাঁ, মুছে ফেলুন</span>
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================================================= */}
+      {/* ADMIN-ONLY QUESTION PDF DOWNLOAD MODAL             */}
+      {/* ================================================= */}
+      {isVerifiedAdmin && isQuestionPdfModalOpen && selectedTest && (
+        <div className="fixed inset-0 z-[105] flex items-center justify-center p-3 sm:p-6 bg-slate-950/80 backdrop-blur-sm overflow-y-auto">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl shadow-2xl w-full max-w-3xl overflow-hidden my-auto">
+            {/* Header */}
+            <div className="p-4 sm:p-5 bg-gradient-to-r from-emerald-800 via-emerald-700 to-teal-800 text-white flex items-center justify-between gap-3">
+              <div className="space-y-1 min-w-0">
+                <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                  <span className="px-2 py-0.5 bg-white/20 text-white font-black rounded-md flex items-center gap-1">
+                    <FileText className="h-3 w-3" />
+                    <span>Question PDF Download</span>
+                  </span>
+                  <span className="px-2 py-0.5 bg-emerald-950/50 text-emerald-100 font-bold rounded-md">
+                    {toBengaliDigits(
+                      questionPdfScope === 'displayed' && displayedSavedQuestions.length > 0
+                        ? displayedSavedQuestions.length
+                        : testQuestions.length
+                    )}{' '}
+                    টি প্রশ্ন
+                  </span>
+                  <span className="px-2 py-0.5 bg-amber-400/20 text-amber-100 border border-amber-300/30 font-bold rounded-md">
+                    শুধুমাত্র এডমিন
+                  </span>
+                </div>
+                <h4 className="text-sm sm:text-base font-black truncate">
+                  {selectedTest.title}
+                </h4>
+              </div>
+
+              <button
+                type="button"
+                disabled={downloadingQuestionPdfMode !== null}
+                onClick={() => setIsQuestionPdfModalOpen(false)}
+                className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white cursor-pointer disabled:opacity-50 shrink-0"
+                title="বন্ধ করুন"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="p-4 sm:p-5 space-y-4">
+              {/* Optional Scope Selector when Filter is Active */}
+              {(savedSubjectFilter !== 'all' || savedQuestionFilter !== 'all') &&
+                displayedSavedQuestions.length > 0 &&
+                displayedSavedQuestions.length < testQuestions.length && (
+                  <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                      ফিল্টার সক্রিয় আছে — কোন প্রশ্ন সেট ডাউনলোড করবেন?
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={downloadingQuestionPdfMode !== null}
+                        onClick={() => setQuestionPdfScope('displayed')}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
+                          questionPdfScope === 'displayed'
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300'
+                        }`}
+                      >
+                        ফিল্টারকৃত ({toBengaliDigits(displayedSavedQuestions.length)}টি)
+                      </button>
+                      <button
+                        type="button"
+                        disabled={downloadingQuestionPdfMode !== null}
+                        onClick={() => setQuestionPdfScope('all')}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
+                          questionPdfScope === 'all'
+                            ? 'bg-slate-900 dark:bg-emerald-600 text-white'
+                            : 'bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300'
+                        }`}
+                      >
+                        সকল প্রশ্ন ({toBengaliDigits(testQuestions.length)}টি)
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+              {questionPdfProgress && (
+                <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs font-bold flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+                  <span>{questionPdfProgress}</span>
+                </div>
+              )}
+
+              {/* 2 PDF Categories */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                {/* Category 1: Questions & Options Only */}
+                <div className="bg-gradient-to-br from-slate-50 via-white to-slate-100/70 dark:from-slate-900 dark:via-slate-900 dark:to-slate-800/70 border-2 border-slate-300 dark:border-slate-700 rounded-2xl p-4 flex flex-col justify-between space-y-3">
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="px-2 py-0.5 bg-slate-800 text-white text-[10px] font-black rounded">
+                        ক্যাটাগরি ১
+                      </span>
+                      <span className="flex items-center gap-1 text-[10.5px] font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700">
+                        <HelpCircle className="h-3 w-3 text-slate-500" />
+                        <span>Simple Layout + Logo Watermark</span>
+                      </span>
+                    </div>
+
+                    <h5 className="font-black text-sm text-slate-900 dark:text-white">
+                      ১) শুধুমাত্র প্রশ্ন ও অপশনগুলো
+                    </h5>
+                    <p className="text-[11.5px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                      সিম্পল ও পরিচ্ছন্ন পেজ লেআউট এবং প্রতিটি পেজে{' '}
+                      <strong className="text-slate-800 dark:text-slate-200">
+                        গ্রুপের লগো ওয়াটারমার্ক
+                      </strong>{' '}
+                      থাকবে। কম পেজে সম্পূর্ণ প্রশ্নপত্র।
+                    </p>
+
+                    <div className="space-y-1 text-[11px] text-slate-700 dark:text-slate-300 font-medium">
+                      <div className="flex items-center gap-1.5">
+                        <Check className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+                        <span>কোনো উত্তর বা ব্যাখ্যা চিহ্নিত থাকবে না</span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <Check className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+                        <span>পেজ ওয়াটারমার্ক হিসেবে গ্রুপের লগো সংযুক্ত</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={downloadingQuestionPdfMode !== null}
+                    onClick={() => handleDownloadQuestionPdf('questions_only')}
+                    className="w-full py-2.5 px-3 bg-slate-800 hover:bg-slate-900 text-white font-extrabold text-xs rounded-xl shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                  >
+                    {downloadingQuestionPdfMode === 'questions_only' ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <span>ডাউনলোড হচ্ছে...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Download className="h-3.5 w-3.5" />
+                        <span>প্রশ্ন ও অপশন PDF ডাউনলোড</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {/* Category 2: Questions, Highlighted Correct Option & Explanations */}
+                <div className="bg-gradient-to-br from-emerald-50/90 via-white to-teal-50/70 dark:from-emerald-950/40 dark:via-slate-900 dark:to-teal-950/30 border-2 border-emerald-500/60 dark:border-emerald-500/50 rounded-2xl p-4 flex flex-col justify-between space-y-3">
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="px-2 py-0.5 bg-emerald-600 text-white text-[10px] font-black rounded">
+                        ক্যাটাগরি ২
+                      </span>
+                      <span className="flex items-center gap-1 text-[10.5px] font-bold text-red-700 dark:text-red-400 bg-red-100/80 dark:bg-red-950/60 px-2 py-0.5 rounded border border-red-200 dark:border-red-800">
+                        <CheckCircle2 className="h-3 w-3 text-red-600" />
+                        <span>সঠিক অপশন লাল রঙে</span>
+                      </span>
+                    </div>
+
+                    <h5 className="font-black text-sm text-slate-900 dark:text-white">
+                      ২) প্রশ্ন, অপশন ও ব্যাখ্যা সহ
+                    </h5>
+                    <p className="text-[11.5px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                      ৪টি অপশনের মধ্যে{' '}
+                      <strong className="text-red-600 dark:text-red-400">
+                        শুধুমাত্র সঠিক অপশনটি লাল রঙে
+                      </strong>{' '}
+                      থাকবে এবং নিচে বিশদ ব্যাখ্যা সংযুক্ত থাকবে।
+                    </p>
+
+                    <div className="space-y-1 text-[11px] text-emerald-900 dark:text-emerald-300 font-medium">
+                      <div className="flex items-center gap-1.5">
+                        <Check className="h-3.5 w-3.5 text-red-600 shrink-0" />
+                        <span>সঠিক অপশনটি স্পষ্ট লাল রঙে চিহ্নিত (বক্স ছাড়া)</span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <Check className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                        <span>কম পেজে ওয়াটারমার্ক ও ব্যাখ্যাসহ পূর্ণ সমাধান</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={downloadingQuestionPdfMode !== null}
+                    onClick={() => handleDownloadQuestionPdf('with_answers')}
+                    className="w-full py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs rounded-xl shadow-md shadow-emerald-600/20 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                  >
+                    {downloadingQuestionPdfMode === 'with_answers' ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <span>ডাউনলোড হচ্ছে...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Download className="h-3.5 w-3.5" />
+                        <span>উত্তর ও ব্যাখ্যাসহ PDF ডাউনলোড</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <span>কমপ্যাক্ট ২-কলাম A4 ফরম্যাটে পেজ ব্রেক ছাড়া প্রতিটি প্রশ্ন ও অপশন সুরক্ষিত থাকবে।</span>
+                <span className="font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
+                  Admin Only
+                </span>
+              </div>
             </div>
           </div>
         </div>

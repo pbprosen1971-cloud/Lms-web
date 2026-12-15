@@ -10,6 +10,7 @@ import { db } from '../lib/firebase';
 import { Exam, Question } from '../types';
 import { toBengaliDigits } from '../lib/dateUtils';
 import { formatMathHtmlForPrint, hasMathMarkup } from '../lib/mathText';
+import { resolvePdfLogoAssets } from '../lib/pdfLogoHelper';
 
 export type ExamPdfVersion = 'questions_only' | 'with_answers';
 
@@ -263,164 +264,144 @@ export async function fetchExamQuestions(exam: Exam): Promise<Question[]> {
 
 const BENGALI_OPTION_PREFIXES = ['(ক)', '(খ)', '(গ)', '(ঘ)', '(ঙ)', '(চ)'];
 
+function canUseTwoOptionRows(options: string[]): boolean {
+  if (options.length !== 4) return false;
+  return options.every((opt) => {
+    const clean = String(opt || '').trim();
+    if (!clean) return true;
+    if (hasMathMarkup(clean) || clean.includes('\n')) return false;
+    return clean.length <= 15;
+  });
+}
+
+function collectKatexStyles(): string {
+  const rules: string[] = [];
+  try {
+    Array.from(document.styleSheets).forEach((sheet) => {
+      try {
+        const cssRules = sheet.cssRules;
+        if (!cssRules) return;
+        Array.from(cssRules).forEach((rule) => {
+          if (rule.cssText && rule.cssText.includes('.katex')) {
+            rules.push(rule.cssText);
+          }
+        });
+      } catch {
+        // Ignore cross-origin stylesheets (e.g., Google Fonts)
+      }
+    });
+  } catch {
+    // Ignore
+  }
+  return rules.join('\n');
+}
+
 /**
- * Creates HTML string for a single question item with clean, compact 2-column or 1-column layout
- * so multiple questions fit per page without wasting paper.
+ * Creates compact HTML string for a single question item inside a 2-column A4 layout.
+ * Uses table-based option alignment (zero flex/grid baseline shift in html2canvas).
+ * - Version 1 ('questions_only'): Simple layout with only question + 4 options.
+ * - Version 2 ('with_answers'): Highlights ONLY the correct option among the 4 options and includes explanation.
  */
 function buildQuestionHtml(q: Question, idx: number, version: ExamPdfVersion): string {
   const qNum = toBengaliDigits(idx + 1);
-  const validOptions = Array.isArray(q.options) ? q.options.filter(o => o !== null && o !== undefined) : [];
-  
+  const validOptions = Array.isArray(q.options)
+    ? q.options.filter((o) => o !== null && o !== undefined)
+    : [];
+
   const correctIdx = resolveCorrectAnswerIndex(q, validOptions);
+  const twoPerRow = canUseTwoOptionRows(validOptions);
+  const isSimpleMode = version === 'questions_only';
 
-  // Check if all options can comfortably fit in a 2-column grid (<= 45 characters each)
-  const allOptionsCompact = validOptions.every(opt => (opt ? String(opt).trim().length <= 45 : true));
-
-  // Helper to render a single option box
-  const renderSingleOption = (opt: string, optIdx: number, isCorrect: boolean): string => {
+  const renderSingleOption = (opt: string, optIdx: number): string => {
     const prefix = BENGALI_OPTION_PREFIXES[optIdx] || `(${optIdx + 1})`;
+    const isCorrect = version === 'with_answers' && optIdx === correctIdx;
     const formattedOpt = formatMathAndContent(opt);
 
     if (isCorrect) {
+      // Version 2: ONLY the correct option text is rendered in crisp red (no green box)
       return `
-        <table style="width: 100%; border-collapse: separate; border-spacing: 0; background-color: #ecfdf5; border: 1.5px solid #10b981; border-radius: 6px; margin: 0; table-layout: auto;">
-          <tr>
-            <td style="padding: 5px 8px; vertical-align: middle; color: #065f46; font-size: 11.5px; font-weight: 700; line-height: 1.35; text-align: left;">
-              <span style="color: #047857; font-weight: 800; margin-right: 5px;">${prefix}</span><span>${formattedOpt}</span>
-            </td>
-            <td style="padding: 3px 6px; vertical-align: middle; text-align: right; width: 85px; white-space: nowrap;">
-              <span style="display: inline-block; vertical-align: middle; background-color: #059669; color: #ffffff; font-size: 9.5px; font-weight: 800; padding: 2.5px 7px; border-radius: 4px; line-height: 13px; text-align: center; white-space: nowrap; font-family: 'Noto Sans Bengali', -apple-system, sans-serif;">
-                ✓ সঠিক উত্তর
-              </span>
-            </td>
-          </tr>
-        </table>
+        <div style="padding: 2px 3px; color: #dc2626; font-weight: 700; font-size: 10px; line-height: 1.44; box-sizing: border-box; word-break: break-word;">
+          <span style="font-weight: 800; color: #dc2626;">${prefix}</span>&nbsp;<span>${formattedOpt}</span>
+        </div>
+      `;
+    }
+
+    if (isSimpleMode) {
+      // Version 1: Simple clean text layout
+      return `
+        <div style="padding: 2px 3px; color: #1e293b; font-weight: 500; font-size: 10px; line-height: 1.42; box-sizing: border-box; word-break: break-word;">
+          <span style="font-weight: 700; color: #334155;">${prefix}</span>&nbsp;<span>${formattedOpt}</span>
+        </div>
       `;
     }
 
     return `
-      <table style="width: 100%; border-collapse: separate; border-spacing: 0; border: 1.5px solid transparent; margin: 0; table-layout: auto;">
-        <tr>
-          <td style="padding: 5px 8px; vertical-align: middle; color: #1e293b; font-size: 11.5px; font-weight: 600; line-height: 1.35; text-align: left;">
-            <span style="font-weight: 700; color: #475569; margin-right: 5px;">${prefix}</span><span>${formattedOpt}</span>
-          </td>
-        </tr>
-      </table>
+      <div style="padding: 2px 3px; color: #334155; font-weight: 500; font-size: 10px; line-height: 1.44; box-sizing: border-box; word-break: break-word;">
+        <span style="font-weight: 700; color: #475569;">${prefix}</span>&nbsp;<span>${formattedOpt}</span>
+      </div>
     `;
   };
 
-  let optionsContainerHtml = '';
-  if (allOptionsCompact && validOptions.length <= 4) {
-    const rowsHtml: string[] = [];
-    for (let r = 0; r < validOptions.length; r += 2) {
-      const optLeft = renderSingleOption(validOptions[r], r, version === 'with_answers' && r === correctIdx);
-      const rightIdx = r + 1;
-      const optRight = rightIdx < validOptions.length
-        ? renderSingleOption(validOptions[rightIdx], rightIdx, version === 'with_answers' && rightIdx === correctIdx)
-        : '';
-
-      rowsHtml.push(`
+  let optionsGridHtml = '';
+  if (twoPerRow) {
+    optionsGridHtml = `
+      <table style="width: 100%; border-collapse: collapse; table-layout: fixed; margin-top: 3px;">
         <tr>
-          <td style="width: 50%; vertical-align: middle; padding: 1.5px 6px 1.5px 0;">
-            ${optLeft}
-          </td>
-          <td style="width: 50%; vertical-align: middle; padding: 1.5px 0 1.5px 6px;">
-            ${optRight}
-          </td>
+          <td style="width: 50%; vertical-align: middle; padding: 1.5px 4px 1.5px 0;">${renderSingleOption(validOptions[0], 0)}</td>
+          <td style="width: 50%; vertical-align: middle; padding: 1.5px 0 1.5px 4px;">${renderSingleOption(validOptions[1], 1)}</td>
         </tr>
-      `);
-    }
-
-    optionsContainerHtml = `
-      <table style="width: 100%; border-collapse: collapse; border-spacing: 0; table-layout: fixed; margin: 2px 0;">
-        ${rowsHtml.join('')}
+        <tr>
+          <td style="width: 50%; vertical-align: middle; padding: 1.5px 4px 1.5px 0;">${renderSingleOption(validOptions[2], 2)}</td>
+          <td style="width: 50%; vertical-align: middle; padding: 1.5px 0 1.5px 4px;">${renderSingleOption(validOptions[3], 3)}</td>
+        </tr>
       </table>
     `;
   } else {
-    const rowsHtml = validOptions.map((opt, oIdx) => `
-      <tr>
-        <td style="width: 100%; vertical-align: middle; padding: 1.5px 0;">
-          ${renderSingleOption(opt, oIdx, version === 'with_answers' && oIdx === correctIdx)}
-        </td>
-      </tr>
-    `).join('');
-
-    optionsContainerHtml = `
-      <table style="width: 100%; border-collapse: collapse; border-spacing: 0; table-layout: fixed; margin: 2px 0;">
-        ${rowsHtml}
-      </table>
+    optionsGridHtml = `
+      <div style="margin-top: 3px;">
+        ${validOptions
+          .map(
+            (opt, oIdx) =>
+              `<div style="margin-bottom: 2px;">${renderSingleOption(opt, oIdx)}</div>`
+          )
+          .join('')}
+      </div>
     `;
   }
 
-  const explanationHtml = (version === 'with_answers' && q.explanation && q.explanation.trim()) ? `
-    <div style="margin-top: 4px; padding: 5px 9px; background-color: #f8fafc; border-left: 3.5px solid #0284c7; border-radius: 4px; font-size: 11px; color: #334155; line-height: 1.45;">
-      <span style="font-weight: 800; color: #0369a1; margin-right: 4px;">ব্যাখ্যা:</span>${formatMathAndContent(q.explanation)}
-    </div>
-  ` : '';
+  const explanationText = typeof q.explanation === 'string' ? q.explanation.trim() : '';
+  const explanationHtml =
+    version === 'with_answers' && explanationText
+      ? `
+        <div style="margin-top: 4px; padding: 3.5px 7px 5.5px 7px; background-color: #f8fafc; border: 1px solid #e2e8f0; border-left: 3px solid #0284c7; border-radius: 3px; font-size: 9.5px; color: #334155; line-height: 1.48; word-break: break-word; box-sizing: border-box;">
+          <span style="font-weight: 800; color: #0369a1;">ব্যাখ্যা:</span>&nbsp;<span>${formatMathAndContent(explanationText)}</span>
+        </div>
+      `
+      : '';
 
   return `
-    <div style="font-size: 12.5px; font-weight: 700; color: #0f172a; margin-bottom: 4px; line-height: 1.4;">
-      <span style="font-weight: 800; color: #059669; margin-right: 4px;">${qNum}.</span> ${formatMathAndContent(q.text)}
+    <div style="font-size: 10.75px; font-weight: 700; color: #0f172a; line-height: 1.44; word-break: break-word;">
+      <span style="font-weight: 800; color: ${version === 'with_answers' ? '#059669' : '#0f172a'}; margin-right: 4px;">${qNum}।</span><span>${formatMathAndContent(q.text)}</span>
     </div>
-    ${optionsContainerHtml}
+    ${optionsGridHtml}
     ${explanationHtml}
   `;
 }
 
-let cachedWatermarkUrl: string | null = null;
-
-/**
- * Creates a subtle, semi-transparent watermark pattern with 'Medha Exam'
- * running diagonally across each page to prevent unauthorized redistribution.
- */
-function getWatermarkPatternUrl(): string {
-  if (cachedWatermarkUrl) return cachedWatermarkUrl;
-  try {
-    const canvas = document.createElement('canvas');
-    canvas.width = 280;
-    canvas.height = 180;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return '';
-
-    ctx.clearRect(0, 0, 280, 180);
-    ctx.save();
-    ctx.translate(140, 90);
-    ctx.rotate(-28 * Math.PI / 180);
-
-    // Primary Brand watermark: 'Medha Exam'
-    ctx.font = 'bold 22px "Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.052)'; // subtle semi-transparent slate
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('Medha Exam', 0, -8);
-
-    // Secondary Site watermark: 'medhaexam.site'
-    ctx.font = '700 11px "Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-    ctx.fillStyle = 'rgba(5, 150, 105, 0.052)'; // subtle semi-transparent emerald
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('medhaexam.site', 0, 14);
-
-    ctx.restore();
-    cachedWatermarkUrl = canvas.toDataURL('image/png');
-    return cachedWatermarkUrl;
-  } catch (err) {
-    console.warn('Watermark generation warning:', err);
-    return '';
-  }
-}
-
-interface PageElements {
+interface TwoColumnPageElements {
   pageEl: HTMLElement;
-  questionsContainer: HTMLElement;
-  footerPageNumSpan: HTMLElement;
-  maxQuestionsHeight: number;
+  leftCol: HTMLElement;
+  rightCol: HTMLElement;
+  fullCol: HTMLElement;
+  columnsTable: HTMLElement;
+  footerPageNumCell: HTMLElement;
+  maxColHeightPx: number;
 }
 
 /**
- * Generates and downloads a compact, multi-page Bengali MCQ Exam Question PDF.
- * Multiple questions (10 to 16) are placed on each page (saving paper and pages).
- * Overflowing questions cleanly wrap to the next page so no option or text is cut off or missing.
+ * Generates and downloads a compact 2-column A4 Bengali MCQ Exam Question PDF.
+ * Renders inside an isolated sandbox iframe with Hind Siliguri font metrics and
+ * live-measures each page's usable column height so zero questions/options clip or drop.
  */
 export async function downloadExamQuestionPdf(
   exam: Exam,
@@ -428,181 +409,395 @@ export async function downloadExamQuestionPdf(
   options: ExamPdfOptions
 ): Promise<boolean> {
   if (!questions || questions.length === 0) {
-    alert('এই পরীক্ষায় ডাউনলোড করার মতো কোনো প্রশ্ন পাওয়া যায়নি।');
-    return false;
+    throw new Error('এই পরীক্ষায় ডাউনলোড করার মতো কোনো প্রশ্ন পাওয়া যায়নি।');
   }
 
-  const { version, onProgress } = options;
-  if (onProgress) onProgress('PDF প্রস্তুত করা হচ্ছে...');
+  const {
+    version,
+    siteName = 'মেধা এক্সাম (Medha Exam)',
+    onProgress,
+  } = options;
+  const isSimpleMode = version === 'questions_only';
+
+  if (onProgress) onProgress('লগো ও ফন্ট প্রস্তুত করা হচ্ছে...');
+  const { watermarkDataUrl: centerLogoWatermarkUrl, headerLogoDataUrl } =
+    await resolvePdfLogoAssets();
 
   const durationMin = exam.durationMinutes || 30;
   const totalQCount = questions.length;
   const totalMarks = exam.totalMarks || totalQCount;
+  const katexCss = collectKatexStyles();
 
-  // Master container (render in-viewport beneath current view for perfect subpixel font metrics)
-  const masterContainer = document.createElement('div');
-  masterContainer.style.position = 'fixed';
-  masterContainer.style.left = '0';
-  masterContainer.style.top = '0';
-  masterContainer.style.width = '820px';
-  masterContainer.style.zIndex = '-99999';
-  masterContainer.style.pointerEvents = 'none';
-  masterContainer.style.backgroundColor = '#ffffff';
-
-  document.body.appendChild(masterContainer);
-
-  // Version subtitle text
-  const versionBadge = version === 'questions_only' 
-    ? `<span style="font-size: 10px; font-weight: 700; color: #475569; background: #f1f5f9; border: 1px solid #cbd5e1; padding: 2px 10px; border-radius: 10px;">প্রশ্নপত্র (Question Paper)</span>`
-    : `<span style="font-size: 10px; font-weight: 800; color: #047857; background: #ecfdf5; border: 1px solid #a7f3d0; padding: 2px 10px; border-radius: 10px;">প্রশ্ন, সঠিক উত্তর ও ব্যাখ্যাসহ সমাধানপত্র (Answer Key & Explanations)</span>`;
-
-  // Helper to create an A4 page element
-  const createPage = (pageNumber: number): PageElements => {
-    const pageEl = document.createElement('div');
-    pageEl.style.boxSizing = 'border-box';
-    pageEl.style.width = '794px';
-    pageEl.style.height = '1123px';
-    pageEl.style.maxHeight = '1123px';
-    pageEl.style.minHeight = '1123px';
-    pageEl.style.backgroundColor = '#ffffff';
-    pageEl.style.color = '#0f172a';
-    pageEl.style.position = 'relative';
-    pageEl.style.fontFamily = "'Noto Sans Bengali', 'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Hind Siliguri', Kalpurush, sans-serif";
-    // Left margin 52px (ample margin as requested), right 36px, top 24px, bottom 18px
-    pageEl.style.padding = '24px 36px 18px 52px';
-    pageEl.style.display = 'flex';
-    pageEl.style.flexDirection = 'column';
-    pageEl.style.justifyContent = 'space-between';
-    pageEl.style.overflow = 'hidden';
-    pageEl.style.marginBottom = '25px';
-
-    // Header: Full header on Page 1, compact running header on subsequent pages
-    let headerHtml = '';
-    // Available height on Page 1: 1123 - padding(42) - header(~145) - footer(~32) - buffer(15) = ~880px
-    // Available height on Page 2+: 1123 - padding(42) - header(~28) - footer(~32) - buffer(15) = ~1000px
-    let maxQuestionsHeight = pageNumber === 1 ? 880 : 1000;
-
-    if (pageNumber === 1) {
-      headerHtml = `
-        <div style="text-align: center; border-bottom: 2px solid #0f172a; padding-bottom: 8px; margin-bottom: 10px; flex-shrink: 0;">
-          <div style="font-size: 10.5px; font-weight: 700; color: #059669; letter-spacing: 0.5px; margin-bottom: 2px; text-transform: uppercase;">
-            মেধা এক্সাম (Medha Exam) • অনলাইন পরীক্ষা ও প্রস্তুতি
-          </div>
-          <h1 style="font-size: 19px; font-weight: 900; color: #0f172a; margin: 2px 0 4px 0; line-height: 1.3;">
-            ${escapeHtml(exam.title)}
-          </h1>
-          <div style="font-size: 11.5px; font-weight: 600; color: #334155; margin-bottom: 5px; display: flex; justify-content: center; align-items: center; gap: 14px; flex-wrap: wrap;">
-            <span>⏱️ সময়: <strong>${toBengaliDigits(durationMin)} মিনিট</strong></span>
-            <span>•</span>
-            <span>📝 মোট প্রশ্ন: <strong>${toBengaliDigits(totalQCount)} টি</strong></span>
-            <span>•</span>
-            <span>🎯 পূর্ণমান: <strong>${toBengaliDigits(totalMarks)}</strong></span>
-            ${exam.subject ? `<span>•</span><span>বিষয়: <strong>${escapeHtml(exam.subject)}</strong></span>` : ''}
-          </div>
-          <div>
-            ${versionBadge}
-          </div>
-        </div>
-      `;
-    } else {
-      headerHtml = `
-        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1.5px solid #0f172a; padding-bottom: 5px; margin-bottom: 10px; font-size: 10.5px; color: #475569; font-weight: 700; flex-shrink: 0;">
-          <span style="font-weight: 800; color: #0f172a;">${escapeHtml(exam.title)}</span>
-          <span style="color: #059669;">${version === 'questions_only' ? 'প্রশ্নপত্র' : 'প্রশ্ন ও সমাধানপত্র'}</span>
-        </div>
-      `;
-    }
-
-    // Dedicated Footer on EVERY page with medhaexam.site & page number
-    const footerHtml = `
-      <div style="border-top: 1.5px solid #e2e8f0; padding-top: 6px; margin-top: auto; display: flex; justify-content: space-between; align-items: center; font-size: 10.5px; color: #64748b; flex-shrink: 0; font-family: 'Noto Sans Bengali', 'Poppins', sans-serif;">
-        <span style="font-weight: 600;">মেধা এক্সাম (Medha Exam)</span>
-        <span style="color: #059669; font-weight: 800; font-family: monospace, sans-serif; font-size: 11.5px; letter-spacing: 0.5px;">medhaexam.site</span>
-        <span class="page-num-span" style="font-weight: 700; color: #334155;">পৃষ্ঠা ${toBengaliDigits(pageNumber)}</span>
-      </div>
-    `;
-
-    const watermarkUrl = getWatermarkPatternUrl();
-
-    pageEl.innerHTML = `
-      ${watermarkUrl ? `<div style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; background-image: url('${watermarkUrl}'); background-repeat: repeat;"></div>` : ''}
-      <div style="position: relative; z-index: 1; flex-shrink: 0;">
-        ${headerHtml}
-      </div>
-      <div class="questions-container" style="flex: 1; overflow: hidden; display: flex; flex-direction: column; position: relative; z-index: 1;"></div>
-      <div style="position: relative; z-index: 1; flex-shrink: 0; margin-top: auto;">
-        ${footerHtml}
-      </div>
-    `;
-
-    masterContainer.appendChild(pageEl);
-
-    const questionsContainer = pageEl.querySelector('.questions-container') as HTMLElement;
-    const footerPageNumSpan = pageEl.querySelector('.page-num-span') as HTMLElement;
-
-    return { pageEl, questionsContainer, footerPageNumSpan, maxQuestionsHeight };
-  };
+  // Isolated sandbox iframe prevents Tailwind CSS preflight / dark mode from shifting Bengali baselines
+  const iframe = document.createElement('iframe');
+  iframe.style.position = 'fixed';
+  iframe.style.left = '0';
+  iframe.style.top = '0';
+  iframe.style.width = '820px';
+  iframe.style.height = '1200px';
+  iframe.style.zIndex = '-99999';
+  iframe.style.opacity = '1';
+  iframe.style.pointerEvents = 'none';
+  iframe.style.border = 'none';
+  iframe.style.backgroundColor = '#ffffff';
+  document.body.appendChild(iframe);
 
   try {
-    // Ensure document fonts are fully loaded
+    const iframeDoc = iframe.contentDocument || iframe.contentWindow?.document;
+    if (!iframeDoc) {
+      throw new Error('PDF রেন্ডারিং ডকুমেন্ট প্রস্তুত করা সম্ভব হয়নি।');
+    }
+
+    const utf8Bom = '\uFEFF';
+    iframeDoc.open();
+    iframeDoc.write(`${utf8Bom}<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="utf-8" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;500;600;700;800&family=Poppins:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: #ffffff;
+      color: #0f172a;
+      font-family: 'Noto Sans Bengali', 'Poppins', Arial, sans-serif;
+      text-rendering: normal;
+      font-feature-settings: normal;
+      word-spacing: normal;
+      letter-spacing: normal;
+      -webkit-font-smoothing: antialiased;
+    }
+    ${katexCss}
+  </style>
+</head>
+<body>
+  <div id="pdf-pages-root"></div>
+</body>
+</html>`);
+    iframeDoc.close();
+
+    if (iframeDoc.fonts && iframeDoc.fonts.ready) {
+      await iframeDoc.fonts.ready;
+    }
     if (document.fonts && document.fonts.ready) {
       await document.fonts.ready;
     }
-    await new Promise(r => setTimeout(r, 250));
+    await new Promise((r) => setTimeout(r, 380));
 
-    const pages: PageElements[] = [];
-    let currentPage = createPage(1);
+    const pagesRoot = iframeDoc.getElementById('pdf-pages-root') as HTMLElement;
+    if (!pagesRoot) {
+      throw new Error('PDF পেজ কন্টেইনার তৈরি করা সম্ভব হয়নি।');
+    }
+
+    const createTwoColumnPage = (pageNumber: number): TwoColumnPageElements => {
+      const pageEl = iframeDoc.createElement('div');
+      pageEl.style.boxSizing = 'border-box';
+      pageEl.style.width = '794px';
+      pageEl.style.height = '1123px';
+      pageEl.style.minHeight = '1123px';
+      pageEl.style.maxHeight = '1123px';
+      pageEl.style.backgroundColor = '#ffffff';
+      pageEl.style.color = '#0f172a';
+      pageEl.style.position = 'relative';
+      pageEl.style.fontFamily =
+        "'Noto Sans Bengali', 'Poppins', Arial, sans-serif";
+      pageEl.style.padding = '20px 26px 18px 26px';
+      pageEl.style.overflow = 'hidden';
+
+      const headerEl = iframeDoc.createElement('div');
+      headerEl.style.position = 'relative';
+      headerEl.style.zIndex = '2';
+
+      if (pageNumber === 1) {
+        const brandRowHtml = `
+          <table style="margin: 0 auto 3px auto; border-collapse: collapse;">
+            <tr>
+              ${
+                headerLogoDataUrl
+                  ? `<td style="vertical-align: middle; padding-right: 6px;"><img src="${headerLogoDataUrl}" alt="Logo" style="width: 17px; height: 17px; border-radius: 4px; display: block;" /></td>`
+                  : ''
+              }
+              <td style="vertical-align: middle; font-size: 11px; font-weight: 700; color: ${
+                isSimpleMode ? '#334155' : '#059669'
+              }; line-height: 1.3;">${escapeHtml(siteName)}</td>
+            </tr>
+          </table>
+        `;
+
+        if (isSimpleMode) {
+          headerEl.innerHTML = `
+            <div style="text-align: center; border-bottom: 1.5px solid #0f172a; padding-bottom: 7px; margin-bottom: 8px;">
+              ${brandRowHtml}
+              <h1 style="font-size: 16px; font-weight: 700; color: #0f172a; margin: 0 0 3px 0; line-height: 1.35;">
+                ${escapeHtml(exam.title)}
+              </h1>
+              <div style="font-size: 10px; font-weight: 600; color: #334155; line-height: 1.45; text-align: center;">
+                <span>মোট প্রশ্ন: <strong>${toBengaliDigits(totalQCount)} টি</strong></span>
+                &nbsp;•&nbsp;
+                <span>সময়: <strong>${toBengaliDigits(durationMin)} মিনিট</strong></span>
+                &nbsp;•&nbsp;
+                <span>পূর্ণমান: <strong>${toBengaliDigits(totalMarks)}</strong></span>
+                ${exam.subject ? `&nbsp;•&nbsp;<span>বিষয়: <strong>${escapeHtml(exam.subject)}</strong></span>` : ''}
+              </div>
+            </div>
+          `;
+        } else {
+          headerEl.innerHTML = `
+            <div style="text-align: center; border-bottom: 2px solid #059669; padding-bottom: 7px; margin-bottom: 8px;">
+              ${brandRowHtml}
+              <h1 style="font-size: 16px; font-weight: 700; color: #0f172a; margin: 0 0 3px 0; line-height: 1.35;">
+                ${escapeHtml(exam.title)}
+              </h1>
+              <div style="font-size: 10px; font-weight: 600; color: #334155; line-height: 1.45; text-align: center;">
+                <span>মোট প্রশ্ন: <strong>${toBengaliDigits(totalQCount)} টি</strong></span>
+                &nbsp;•&nbsp;
+                <span>সময়: <strong>${toBengaliDigits(durationMin)} মিনিট</strong></span>
+                ${exam.subject ? `&nbsp;•&nbsp;<span>বিষয়: <strong>${escapeHtml(exam.subject)}</strong></span>` : ''}
+                &nbsp;•&nbsp;
+                <span style="color: #dc2626; font-weight: 700;">সঠিক উত্তর (লাল রঙ) ও ব্যাখ্যাসহ</span>
+              </div>
+            </div>
+          `;
+        }
+      } else {
+        headerEl.innerHTML = `
+          <table style="width: 100%; border-collapse: collapse; border-bottom: 1px solid #cbd5e1; margin-bottom: 7px;">
+            <tr>
+              <td style="padding-bottom: 4px; font-size: 9.5px; font-weight: 700; color: #0f172a; text-align: left;">${escapeHtml(exam.title)}</td>
+              <td style="padding-bottom: 4px; font-size: 9.5px; font-weight: 700; color: ${
+                isSimpleMode ? '#334155' : '#dc2626'
+              }; text-align: right;">${
+                isSimpleMode ? 'প্রশ্ন ও অপশন' : 'সঠিক উত্তর (লাল রঙ) ও ব্যাখ্যাসহ'
+              }</td>
+            </tr>
+          </table>
+        `;
+      }
+
+      const bodyArea = iframeDoc.createElement('div');
+      bodyArea.style.position = 'relative';
+      bodyArea.style.zIndex = '2';
+
+      const columnsTable = iframeDoc.createElement('table');
+      columnsTable.style.width = '100%';
+      columnsTable.style.borderCollapse = 'collapse';
+      columnsTable.style.tableLayout = 'fixed';
+
+      const tr = iframeDoc.createElement('tr');
+
+      const leftTd = iframeDoc.createElement('td');
+      leftTd.style.width = '50%';
+      leftTd.style.verticalAlign = 'top';
+      leftTd.style.paddingRight = '10px';
+      leftTd.style.borderRight = '1px solid #e2e8f0';
+
+      const rightTd = iframeDoc.createElement('td');
+      rightTd.style.width = '50%';
+      rightTd.style.verticalAlign = 'top';
+      rightTd.style.paddingLeft = '10px';
+
+      const leftCol = iframeDoc.createElement('div');
+      leftCol.style.width = '100%';
+
+      const rightCol = iframeDoc.createElement('div');
+      rightCol.style.width = '100%';
+
+      leftTd.appendChild(leftCol);
+      rightTd.appendChild(rightCol);
+      tr.appendChild(leftTd);
+      tr.appendChild(rightTd);
+      columnsTable.appendChild(tr);
+
+      const fullCol = iframeDoc.createElement('div');
+      fullCol.style.display = 'none';
+      fullCol.style.width = '100%';
+
+      bodyArea.appendChild(columnsTable);
+      bodyArea.appendChild(fullCol);
+
+      const footerEl = iframeDoc.createElement('div');
+      footerEl.style.position = 'absolute';
+      footerEl.style.left = '26px';
+      footerEl.style.right = '26px';
+      footerEl.style.bottom = '16px';
+      footerEl.style.zIndex = '2';
+      footerEl.innerHTML = `
+        <table style="width: 100%; border-collapse: collapse; border-top: 1px solid #e2e8f0;">
+          <tr>
+            <td style="padding-top: 5px; font-size: 9.5px; color: #475569; font-weight: 700; text-align: left;">${escapeHtml(siteName)}</td>
+            <td style="padding-top: 5px; font-size: 10px; color: #059669; font-weight: 700; font-family: monospace, sans-serif; text-align: center;">medhaexam.site</td>
+            <td class="page-num-cell" style="padding-top: 5px; font-size: 9.5px; color: #334155; font-weight: 700; text-align: right;">পৃষ্ঠা ${toBengaliDigits(pageNumber)}</td>
+          </tr>
+        </table>
+      `;
+
+      // Centered Group Logo Watermark on EVERY page
+      if (centerLogoWatermarkUrl) {
+        const wmEl = iframeDoc.createElement('div');
+        wmEl.style.position = 'absolute';
+        wmEl.style.left = '0';
+        wmEl.style.right = '0';
+        wmEl.style.top = '0';
+        wmEl.style.bottom = '0';
+        wmEl.style.pointerEvents = 'none';
+        wmEl.style.zIndex = '1';
+        wmEl.innerHTML = `<img src="${centerLogoWatermarkUrl}" alt="Watermark" style="position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 350px; height: 350px; object-fit: contain; display: block;" />`;
+        pageEl.appendChild(wmEl);
+      }
+
+      pageEl.appendChild(headerEl);
+      pageEl.appendChild(bodyArea);
+      pageEl.appendChild(footerEl);
+      pagesRoot.appendChild(pageEl);
+
+      // Live-measure exact available vertical height between header bottom and footer top
+      const headerHeight = Math.ceil(headerEl.getBoundingClientRect().height);
+      const footerHeight = Math.ceil(footerEl.getBoundingClientRect().height);
+      // 20px top padding + 16px footer bottom offset + 16px safety cushion above footer
+      const maxColHeightPx = Math.max(400, 1123 - 20 - 16 - headerHeight - footerHeight - 16);
+
+      const footerPageNumCell = footerEl.querySelector('.page-num-cell') as HTMLElement;
+
+      return {
+        pageEl,
+        leftCol,
+        rightCol,
+        fullCol,
+        columnsTable,
+        footerPageNumCell,
+        maxColHeightPx,
+      };
+    };
+
+    const pages: TwoColumnPageElements[] = [];
+    let currentPage = createTwoColumnPage(1);
     pages.push(currentPage);
+    let activeSlot: 'left' | 'right' = 'left';
 
-    let currentAccumulatedHeight = 0;
+    const getActiveCol = () =>
+      activeSlot === 'left' ? currentPage.leftCol : currentPage.rightCol;
 
-    // Populate questions with intelligent multi-question pagination
+    const advanceColumnOrPage = () => {
+      if (activeSlot === 'left') {
+        activeSlot = 'right';
+      } else {
+        currentPage = createTwoColumnPage(pages.length + 1);
+        pages.push(currentPage);
+        activeSlot = 'left';
+      }
+    };
+
+    const doesOverflow = (col: HTMLElement, maxH: number): boolean => {
+      const measuredH = Math.ceil(col.getBoundingClientRect().height);
+      return measuredH > maxH;
+    };
+
+    if (onProgress) onProgress('প্রশ্নপত্র সাজানো হচ্ছে...');
+
     for (let i = 0; i < questions.length; i++) {
       const q = questions[i];
-      const qItemEl = document.createElement('div');
+      const qItemEl = iframeDoc.createElement('div');
+      qItemEl.className = 'pdf-q-item';
+      qItemEl.dataset.qIndex = String(i);
       qItemEl.style.boxSizing = 'border-box';
-      qItemEl.style.marginBottom = '8px';
-      qItemEl.style.paddingBottom = '6px';
+      qItemEl.style.paddingBottom = isSimpleMode ? '4.5px' : '5.5px';
+      qItemEl.style.marginBottom = isSimpleMode ? '4.5px' : '5.5px';
       qItemEl.style.borderBottom = '1px dashed #e2e8f0';
       qItemEl.innerHTML = buildQuestionHtml(q, i, version);
 
-      // Append to the current page so browser lays out the DOM element
-      currentPage.questionsContainer.appendChild(qItemEl);
+      let targetCol = getActiveCol();
+      targetCol.appendChild(qItemEl);
 
-      // Measure real rendered height of this question item
-      const itemRectHeight = qItemEl.getBoundingClientRect().height;
-      const qHeight = Math.max(qItemEl.offsetHeight, itemRectHeight, 45);
+      if (doesOverflow(targetCol, currentPage.maxColHeightPx)) {
+        if (targetCol.children.length > 1) {
+          targetCol.removeChild(qItemEl);
+          advanceColumnOrPage();
+          targetCol = getActiveCol();
+          targetCol.appendChild(qItemEl);
+        }
 
-      // Check if adding this question exceeds the page's allowed questions area
-      const willExceed = (currentAccumulatedHeight + qHeight) > currentPage.maxQuestionsHeight;
+        // Edge case guard: if a single question + giant explanation exceeds a half-column
+        if (targetCol.children.length === 1 && doesOverflow(targetCol, currentPage.maxColHeightPx)) {
+          targetCol.removeChild(qItemEl);
+          if (
+            currentPage.leftCol.children.length > 0 ||
+            currentPage.rightCol.children.length > 0
+          ) {
+            currentPage = createTwoColumnPage(pages.length + 1);
+            pages.push(currentPage);
+          }
+          currentPage.columnsTable.style.display = 'none';
+          currentPage.fullCol.style.display = 'block';
+          currentPage.fullCol.appendChild(qItemEl);
 
-      if (willExceed && currentPage.questionsContainer.children.length > 1) {
-        // Remove question from full page so nothing gets clipped
-        currentPage.questionsContainer.removeChild(qItemEl);
-
-        // Open a clean new page
-        currentPage = createPage(pages.length + 1);
-        pages.push(currentPage);
-
-        // Add the question to the beginning of the new page
-        currentPage.questionsContainer.appendChild(qItemEl);
-
-        const newPageItemHeight = Math.max(qItemEl.offsetHeight, qItemEl.getBoundingClientRect().height, 45);
-        currentAccumulatedHeight = newPageItemHeight + 8; // item height + margin
-      } else {
-        currentAccumulatedHeight += qHeight + 8;
+          if (i < questions.length - 1) {
+            currentPage = createTwoColumnPage(pages.length + 1);
+            pages.push(currentPage);
+            activeSlot = 'left';
+          }
+        }
       }
     }
 
-    // Update all page footers with total pages count (e.g., পৃষ্ঠা ১ / ৫)
-    const totalPagesCount = pages.length;
-    pages.forEach((p, idx) => {
-      p.footerPageNumSpan.innerText = `পৃষ্ঠা ${toBengaliDigits(idx + 1)} / ${toBengaliDigits(totalPagesCount)}`;
+    // Strict integrity verification: guarantee 0 missing or dropped questions
+    const renderedIndices = new Set<number>();
+    pages.forEach((p) => {
+      p.pageEl.querySelectorAll('.pdf-q-item').forEach((el) => {
+        const idx = Number((el as HTMLElement).dataset.qIndex);
+        if (!Number.isNaN(idx)) renderedIndices.add(idx);
+      });
+    });
+    if (renderedIndices.size !== questions.length) {
+      throw new Error(
+        `প্রশ্ন রেন্ডারিং যাচাইকরণ ব্যর্থ হয়েছে (${renderedIndices.size}/${questions.length})। অনুগ্রহ করে পুনরায় চেষ্টা করুন।`
+      );
+    }
+
+    // Remove bottom dashed divider from the last item of each column for neatness
+    pages.forEach((p) => {
+      [p.leftCol, p.rightCol, p.fullCol].forEach((col) => {
+        const last = col.lastElementChild as HTMLElement | null;
+        if (last) {
+          last.style.borderBottom = 'none';
+          last.style.marginBottom = '0';
+        }
+      });
     });
 
-    if (onProgress) onProgress('PDF পেজ রেন্ডার করা হচ্ছে...');
+    // Wait for all embedded watermark/header logo images to decode cleanly inside iframe
+    const imgs = Array.from(pagesRoot.querySelectorAll('img'));
+    await Promise.all(
+      imgs.map((img) =>
+        img.complete
+          ? img.decode?.().catch(() => undefined)
+          : new Promise<void>((res) => {
+              img.onload = () => res();
+              img.onerror = () => res();
+            })
+      )
+    );
 
-    // Initialize jsPDF A4 Portrait (210mm x 297mm)
+    const totalPagesCount = pages.length;
+    pages.forEach((p, idx) => {
+      p.footerPageNumCell.innerText = `পৃষ্ঠা ${toBengaliDigits(idx + 1)} / ${toBengaliDigits(totalPagesCount)}`;
+    });
+
+    // Expand iframe height so html2canvas sees every page inside iframe viewport cleanly
+    iframe.style.height = `${totalPagesCount * 1140 + 100}px`;
+    await new Promise((r) => setTimeout(r, 80));
+
+    if (onProgress) {
+      onProgress(`মোট ${toBengaliDigits(totalPagesCount)} পেজ PDF তৈরি হচ্ছে...`);
+    }
+
     const pdf = new jsPDF({
       orientation: 'portrait',
       unit: 'mm',
@@ -613,31 +808,37 @@ export async function downloadExamQuestionPdf(
     const pdfWidth = pdf.internal.pageSize.getWidth();
     const pdfHeight = pdf.internal.pageSize.getHeight();
 
-    // Render each page into an exact A4 sheet
-    for (let i = 0; i < pages.length; i++) {
-      if (onProgress) onProgress(`পেজ ${toBengaliDigits(i + 1)} / ${toBengaliDigits(totalPagesCount)} প্রস্তুত হচ্ছে...`);
-      
+    for (let i = 0; i < totalPagesCount; i++) {
+      if (onProgress) {
+        onProgress(
+          `পেজ ${toBengaliDigits(i + 1)} / ${toBengaliDigits(totalPagesCount)} রেন্ডার হচ্ছে...`
+        );
+      }
+
       const canvas = await html2canvas(pages[i].pageEl, {
-        scale: 2.2, // Ultra-sharp Bengali & math typography
+        scale: 2.1,
         useCORS: true,
+        allowTaint: true,
         backgroundColor: '#ffffff',
+        width: 794,
+        height: 1123,
+        scrollX: 0,
+        scrollY: 0,
         logging: false,
       });
 
-      // Lossless PNG format ensures clean numbers, superscripts, math operators, and zero JPEG compression artifacts
       const pageImgData = canvas.toDataURL('image/png');
-
       if (i > 0) {
         pdf.addPage();
       }
       pdf.addImage(pageImgData, 'PNG', 0, 0, pdfWidth, pdfHeight, undefined, 'FAST');
     }
 
-    // Save and download file
     const cleanTitle = (exam.title || 'Exam')
-      .replace(/[^a-zA-Z0-9\u0980-\u09FF]/g, '_')
-      .substring(0, 30);
-    const suffix = version === 'questions_only' ? 'Question_Paper' : 'With_Answers_Solution';
+      .replace(/[^a-zA-Z0-9\u0980-\u09FF]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .substring(0, 36);
+    const suffix = isSimpleMode ? 'Question_Paper' : 'With_Answers_Solution';
     const fileName = `MedhaExam_${cleanTitle}_${suffix}.pdf`;
 
     pdf.save(fileName);
@@ -645,11 +846,10 @@ export async function downloadExamQuestionPdf(
     return true;
   } catch (err) {
     console.error('Failed to generate exam question PDF:', err);
-    alert('PDF তৈরিতে সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।');
-    return false;
+    throw err;
   } finally {
-    if (masterContainer.parentNode) {
-      masterContainer.parentNode.removeChild(masterContainer);
+    if (iframe.parentNode) {
+      iframe.parentNode.removeChild(iframe);
     }
   }
 }

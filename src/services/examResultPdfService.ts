@@ -8,6 +8,7 @@ import jsPDF from 'jspdf';
 import { ExamResult, Question } from '../types';
 import { toBengaliDigits, formatBengaliDateTimeSafe } from '../lib/dateUtils';
 import { formatMathHtmlForPrint } from '../lib/mathText';
+import { resolvePdfLogoAssets } from '../lib/pdfLogoHelper';
 
 interface GeneratePdfParams {
   result: ExamResult;
@@ -64,6 +65,14 @@ export async function downloadExamResultPdf({
   const isMultiColumn = totalQuestions > 10;
   const isPassed = percentage >= 60;
   const verificationCode = `MEX-${(result.id || result.examId || 'MEDHA').slice(-6).toUpperCase()}-${toBengaliDigits(result.score)}`;
+  const { headerLogoDataUrl, watermarkDataUrl } = await resolvePdfLogoAssets();
+  const headerLogoHtml = headerLogoDataUrl
+    ? `<img src="${headerLogoDataUrl}" alt="Logo" style="width:100%;height:100%;object-fit:contain;display:block;" />`
+    : CLEAN_MEDHA_LOGO_SVG;
+  const watermarkLogoHtml = watermarkDataUrl
+    ? `<img src="${watermarkDataUrl}" alt="Watermark" style="width:100%;height:100%;object-fit:contain;display:block;" />`
+    : CLEAN_MEDHA_LOGO_SVG;
+  const watermarkUsesBakedAlpha = Boolean(watermarkDataUrl);
 
   // Multi-page question partitioner
   interface PageQuestionsConfig {
@@ -239,13 +248,13 @@ export async function downloadExamResultPdf({
     `;
   };
 
-  // Watermark SVG component (Centered on every page with elegant opacity)
+  // Watermark SVG/Logo component (Centered on every page with subtle opacity)
   const watermarkHtml = `
-    <div style="position:absolute; top:48%; left:50%; transform:translate(-50%, -48%) rotate(-10deg); opacity:0.06; pointer-events:none; user-select:none; z-index:0; text-align:center;">
+    <div style="position:absolute; top:48%; left:50%; transform:translate(-50%, -48%) rotate(-10deg); ${watermarkUsesBakedAlpha ? '' : 'opacity:0.06; '}pointer-events:none; user-select:none; z-index:0; text-align:center;">
       <div style="width:250px; height:250px; margin:0 auto;">
-        ${CLEAN_MEDHA_LOGO_SVG}
+        ${watermarkLogoHtml}
       </div>
-      <div style="margin-top:8px;">
+      <div style="margin-top:8px; opacity:${watermarkUsesBakedAlpha ? '0.07' : '1'};">
         <span style="font-size:26px; font-weight:900; color:#0f172a; letter-spacing:1px; display:block;">মেধা এক্সাম পোর্টাল</span>
         <span style="font-size:10px; font-weight:bold; letter-spacing:1px; color:#334155; text-transform:uppercase;">OFFICIAL EVALUATION SHEET • MEDHA EXAM</span>
       </div>
@@ -326,7 +335,7 @@ export async function downloadExamResultPdf({
             <td style="vertical-align:middle; width:50px; padding-right:12px;">
               <div style="width:46px; height:46px; border-radius:10px; background-color:#059669; display:flex; align-items:center; justify-content:center; box-shadow:0 2px 6px rgba(0,0,0,0.12); overflow:hidden;">
                 <div style="width:42px; height:42px;">
-                  ${CLEAN_MEDHA_LOGO_SVG}
+                  ${headerLogoHtml}
                 </div>
               </div>
             </td>
@@ -468,7 +477,7 @@ export async function downloadExamResultPdf({
             <div style="display:flex; align-items:center; gap:8px;">
               <div style="width:26px; height:26px; border-radius:6px; background-color:#059669; display:flex; align-items:center; justify-content:center;">
                 <div style="width:22px; height:22px;">
-                  ${CLEAN_MEDHA_LOGO_SVG}
+                  ${headerLogoHtml}
                 </div>
               </div>
               <span style="font-size:12.5px; font-weight:800; color:#0f172a; line-height:1.2;">মেধা এক্সাম</span>

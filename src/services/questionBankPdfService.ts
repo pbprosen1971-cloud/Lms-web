@@ -8,6 +8,7 @@ import jsPDF from 'jspdf';
 import { MinistryQuestionBank, MinistryBankQuestion } from '../types';
 import { toBengaliDigits } from '../lib/dateUtils';
 import { formatMathHtmlForPrint } from '../lib/mathText';
+import { resolvePdfLogoAssets } from '../lib/pdfLogoHelper';
 
 export type QuestionBankPdfMode = 'with_answers' | 'questions_only';
 
@@ -68,6 +69,14 @@ export async function downloadQuestionBankPdf({
   const examHeldDate = bank.examHeldDate || '';
   const durationMinutes = bank.durationMinutes || 10;
   const isAnswersMode = mode === 'with_answers';
+  const { headerLogoDataUrl, watermarkDataUrl } = await resolvePdfLogoAssets();
+  const headerLogoHtml = headerLogoDataUrl
+    ? `<img src="${headerLogoDataUrl}" alt="Logo" style="width:100%;height:100%;object-fit:contain;border-radius:6px;display:block;" />`
+    : CLEAN_MEDHA_LOGO_SVG;
+  const watermarkLogoHtml = watermarkDataUrl
+    ? `<img src="${watermarkDataUrl}" alt="Watermark" style="width:100%;height:100%;object-fit:contain;display:block;" />`
+    : CLEAN_MEDHA_LOGO_SVG;
+  const watermarkUsesBakedAlpha = Boolean(watermarkDataUrl);
 
   // Helper to render question card HTML
   const renderQuestionHtml = (item: { q: MinistryBankQuestion; index: number }) => {
@@ -306,7 +315,7 @@ export async function downloadQuestionBankPdf({
           <!-- Top Branding Logo & Name -->
           <div style="display:flex; align-items:center; justify-content:center; gap:8px; margin-bottom:5px;">
             <div style="width:26px; height:26px; display:inline-block; flex-shrink:0;">
-              ${CLEAN_MEDHA_LOGO_SVG}
+              ${headerLogoHtml}
             </div>
             <span style="font-size:15px; font-weight:800; color:#059669; word-spacing:3px; letter-spacing:0.2px;">
               মেধা এক্সাম পোর্টাল &nbsp;(Medha Exam Portal)
@@ -376,8 +385,8 @@ export async function downloadQuestionBankPdf({
       // Watermark requirement:
       // "আর প্রতি পেজ এর মধ্য আমাদের লগো watermark করে দিবে।"
       const watermarkSvg = `
-        <div style="position:absolute; top:50%; left:50%; transform:translate(-50%, -50%); width:330px; height:330px; opacity:0.065; z-index:0; pointer-events:none;">
-          ${CLEAN_MEDHA_LOGO_SVG}
+        <div style="position:absolute; top:50%; left:50%; transform:translate(-50%, -50%); width:330px; height:330px; ${watermarkUsesBakedAlpha ? '' : 'opacity:0.065; '}z-index:0; pointer-events:none;">
+          ${watermarkLogoHtml}
         </div>
       `;
 

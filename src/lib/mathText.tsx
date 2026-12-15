@@ -237,11 +237,12 @@ function convertLatexFragmentToInlineHtml(latexRaw: string): string {
     'font-size:0.74em;font-weight:700;vertical-align:sub;line-height:0;';
 
   // Fractions (handles nested braces up to 1 level inside numerator/denominator)
+  // Uses inline-block + explicit block bar instead of inline-flex so html2canvas never shifts numerator onto the line
   for (let pass = 0; pass < 3; pass++) {
     expr = expr.replace(
       /\\frac\{((?:[^{}]|\{[^{}]*\})*)\}\{((?:[^{}]|\{[^{}]*\})*)\}/g,
       (_m, num: string, den: string) =>
-        `<span style="display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;line-height:1.05;margin:0 2px;font-size:0.9em;"><span style="padding:0 3px 1px 3px;border-bottom:1.2px solid currentColor;">${num}</span><span style="padding:1px 3px 0 3px;">${den}</span></span>`
+        `<span style="display:inline-block;vertical-align:middle;text-align:center;line-height:1.28;margin:1px 3px;font-size:0.88em;"><span style="display:block;padding:0 4px 3px 4px;line-height:1.28;">${num}</span><span style="display:block;height:1.25px;background-color:currentColor;margin:0;"></span><span style="display:block;padding:2px 4px 0 4px;line-height:1.28;">${den}</span></span>`
     );
   }
 
@@ -249,12 +250,12 @@ function convertLatexFragmentToInlineHtml(latexRaw: string): string {
   expr = expr.replace(
     /\\sqrt\[([^\]]+)\]\{((?:[^{}]|\{[^{}]*\})*)\}/g,
     (_m, deg: string, inner: string) =>
-      `<sup style="${supStyle}">${deg}</sup>√<span style="border-top:1px solid currentColor;padding:0 2px;">${inner}</span>`
+      `<sup style="${supStyle}">${deg}</sup>√<span style="display:inline-block;border-top:1px solid currentColor;padding:2px 2px 0 2px;line-height:1.2;">${inner}</span>`
   );
   expr = expr.replace(
     /\\sqrt\{((?:[^{}]|\{[^{}]*\})*)\}/g,
     (_m, inner: string) =>
-      `√<span style="border-top:1px solid currentColor;padding:0 2px;">${inner}</span>`
+      `√<span style="display:inline-block;border-top:1px solid currentColor;padding:2px 2px 0 2px;line-height:1.2;">${inner}</span>`
   );
 
   // Symbols & operators

@@ -6,6 +6,7 @@
 import html2canvas from 'html2canvas';
 import { ExamResult } from '../types';
 import { toBengaliDigits, formatBengaliDateTimeSafe } from '../lib/dateUtils';
+import { resolvePdfLogoAssets } from '../lib/pdfLogoHelper';
 
 interface ScorecardImageParams {
   result: ExamResult;
@@ -53,6 +54,10 @@ export async function downloadExamResultImage({
   feedback,
 }: ScorecardImageParams): Promise<boolean> {
   const isPassed = percentage >= 60;
+  const { headerLogoDataUrl } = await resolvePdfLogoAssets();
+  const scorecardLogoHtml = headerLogoDataUrl
+    ? `<img src="${headerLogoDataUrl}" alt="Logo" style="width:100%;height:100%;object-fit:contain;display:block;" />`
+    : CLEAN_MEDHA_LOGO_SVG;
   const verificationCode = `MEX-${(result.id || result.examId || 'MEDHA').slice(-6).toUpperCase()}-${toBengaliDigits(result.score)}`;
   const dateFormatted = formatBengaliDateTimeSafe(result.dateTaken || new Date().toISOString());
   const minutesSpent = Math.floor(result.timeSpentSeconds / 60);
@@ -384,7 +389,7 @@ export async function downloadExamResultImage({
           <div class="brand">
             <div class="logo-box">
               <div style="width: 40px; height: 40px;">
-                ${CLEAN_MEDHA_LOGO_SVG}
+                ${scorecardLogoHtml}
               </div>
             </div>
             <div>

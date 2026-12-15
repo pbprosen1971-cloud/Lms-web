@@ -748,6 +748,25 @@ export default function App() {
     return () => unsubscribePlatform();
   }, []);
 
+  // 2.7 Dynamically synchronize browser tab favicon & apple-touch-icon with custom Site Logo
+  useEffect(() => {
+    const customLogo = (platformSettings.siteLogoUrl || '').trim();
+    const iconLinks = document.querySelectorAll<HTMLLinkElement>('link[rel="icon"], link[rel="shortcut icon"]');
+    iconLinks.forEach((link) => {
+      if (!link.dataset.defaultHref) {
+        link.dataset.defaultHref = link.getAttribute('href') || '/favicon-32x32.png';
+      }
+      link.setAttribute('href', customLogo || link.dataset.defaultHref);
+    });
+    const appleIcon = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]');
+    if (appleIcon) {
+      if (!appleIcon.dataset.defaultHref) {
+        appleIcon.dataset.defaultHref = appleIcon.getAttribute('href') || '/apple-touch-icon.png';
+      }
+      appleIcon.setAttribute('href', customLogo || appleIcon.dataset.defaultHref);
+    }
+  }, [platformSettings.siteLogoUrl]);
+
   // Helper to parse date strings safely
   const parseExamDate = (dateStr?: string): Date | null => {
     if (!dateStr) return null;

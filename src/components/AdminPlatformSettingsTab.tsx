@@ -41,6 +41,7 @@ import {
 } from '../services/platformSettingsService';
 import { uploadImageToCloudinary } from '../services/cloudinaryUploadService';
 import WelcomePopupModal from './WelcomePopupModal';
+import MedhaLogo from './MedhaLogo';
 
 interface AdminPlatformSettingsTabProps {
   currentUser?: UserProfile | null;
@@ -140,6 +141,56 @@ async function createCroppedBannerBlob(
   });
 }
 
+async function createCroppedLogoPngBlob(
+  imageSrc: string,
+  pixelCrop: Area,
+  targetSize: number = 512
+): Promise<Blob> {
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const image = new Image();
+    image.crossOrigin = 'anonymous';
+    image.onload = () => resolve(image);
+    image.onerror = (err) => reject(err);
+    image.src = imageSrc;
+  });
+
+  const canvas = document.createElement('canvas');
+  canvas.width = targetSize;
+  canvas.height = targetSize;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('লগো প্রসেস করার ক্যানভাস তৈরি করা যায়নি।');
+  }
+
+  ctx.clearRect(0, 0, targetSize, targetSize);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(
+    img,
+    pixelCrop.x,
+    pixelCrop.y,
+    pixelCrop.width,
+    pixelCrop.height,
+    0,
+    0,
+    targetSize,
+    targetSize
+  );
+
+  return new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) {
+          reject(new Error('লগোটি PNG ফরম্যাটে রূপান্তর করতে ব্যর্থ হয়েছে।'));
+          return;
+        }
+        resolve(blob);
+      },
+      'image/png'
+    );
+  });
+}
+
 export default function AdminPlatformSettingsTab({
   currentUser,
   onShowToast,
@@ -160,6 +211,16 @@ export default function AdminPlatformSettingsTab({
   const [uploadingBanner, setUploadingBanner] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
 
+  // Site Logo Upload & 1:1 Cropper States
+  const logoInputRef = useRef<HTMLInputElement | null>(null);
+  const [logoCropSourceUrl, setLogoCropSourceUrl] = useState<string | null>(null);
+  const [logoCropSourceName, setLogoCropSourceName] = useState<string>('site-logo.png');
+  const [logoCrop, setLogoCrop] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [logoZoom, setLogoZoom] = useState<number>(1);
+  const [logoCroppedPixels, setLogoCroppedPixels] = useState<Area | null>(null);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [logoUploadProgress, setLogoUploadProgress] = useState(0);
+
   useEffect(() => {
     const unsub = subscribeToPlatformSettings((settings) => {
       setFormState(settings);
@@ -175,6 +236,14 @@ export default function AdminPlatformSettingsTab({
       }
     };
   }, [cropSourceUrl]);
+
+  useEffect(() => {
+    return () => {
+      if (logoCropSourceUrl) {
+        URL.revokeObjectURL(logoCropSourceUrl);
+      }
+    };
+  }, [logoCropSourceUrl]);
 
   const adminIdentity =
     currentUser?.email || currentUser?.fullName || currentUser?.uid || 'admin';
@@ -257,6 +326,103 @@ export default function AdminPlatformSettingsTab({
       URL.revokeObjectURL(cropSourceUrl);
     }
     setCropSourceUrl(null);
+  };
+
+  const handleSelectLogoFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      onShowToast('দয়া করে একটি বৈধ লগো ইমেজ ফাইল (PNG, JPG, WEBP, SVG) নির্বাচন করুন।', 'error');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      onShowToast('লগো ফাইলের সাইজ ৫ মেগাবাইটের কম হতে হবে।', 'error');
+      return;
+    }
+
+    if (logoCropSourceUrl) {
+      URL.revokeObjectURL(logoCropSourceUrl);
+    }
+
+    const objectUrl = URL.createObjectURL(file);
+    setLogoCropSourceUrl(objectUrl);
+    setLogoCropSourceName(file.name.replace(/\.[^/.]+$/, '') + '.png');
+    setLogoCrop({ x: 0, y: 0 });
+    setLogoZoom(1);
+    setLogoCroppedPixels(null);
+    e.target.value = '';
+  };
+
+  const handleConfirmLogoCropAndUpload = async () => {
+    if (!logoCropSourceUrl || !logoCroppedPixels) {
+      onShowToast('অনুগ্রহ করে লগোটি সঠিকভাবে পজিশন করে আবার চেষ্টা করুন।', 'error');
+      return;
+    }
+
+    setUploadingLogo(true);
+    setLogoUploadProgress(5);
+
+    try {
+      const croppedPngBlob = await createCroppedLogoPngBlob(
+        logoCropSourceUrl,
+        logoCroppedPixels,
+        512
+      );
+
+      const fileName = `site-logo-${Date.now()}.png`;
+      const result = await uploadImageToCloudinary(croppedPngBlob, fileName, {
+        skipCompression: true,
+        onProgress: (percent) => setLogoUploadProgress(percent),
+      });
+
+      const updatedState: PlatformSettings = {
+        ...formState,
+        siteLogoUrl: result.secureUrl,
+      };
+      setFormState(updatedState);
+      await savePlatformSettings(updatedState, adminIdentity);
+
+      URL.revokeObjectURL(logoCropSourceUrl);
+      setLogoCropSourceUrl(null);
+      onShowToast(
+        'নতুন ওয়েবসাইট লগো আপলোড ও সেভ হয়েছে! হেডার, ফুটার ও প্রশ্ন PDF-এর ওয়াটারমার্কসহ সব জায়গায় লগো আপডেট হয়েছে।',
+        'success'
+      );
+    } catch (err: any) {
+      onShowToast(
+        err?.message || 'নতুন লগো আপলোড ও সংরক্ষণ করতে সমস্যা হয়েছে।',
+        'error'
+      );
+    } finally {
+      setUploadingLogo(false);
+      setLogoUploadProgress(0);
+    }
+  };
+
+  const handleCloseLogoCropper = () => {
+    if (uploadingLogo) return;
+    if (logoCropSourceUrl) {
+      URL.revokeObjectURL(logoCropSourceUrl);
+    }
+    setLogoCropSourceUrl(null);
+  };
+
+  const handleResetSiteLogo = async () => {
+    if (uploadingLogo || saving) return;
+    setSaving(true);
+    try {
+      const updatedState: PlatformSettings = {
+        ...formState,
+        siteLogoUrl: '',
+      };
+      setFormState(updatedState);
+      await savePlatformSettings(updatedState, adminIdentity);
+      onShowToast('ডিফল্ট ওয়েবসাইট লগো পুনঃস্থাপন করা হয়েছে।', 'success');
+    } catch {
+      onShowToast('ডিফল্ট লগো ফিরিয়ে আনতে সমস্যা হয়েছে।', 'error');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -451,6 +617,92 @@ export default function AdminPlatformSettingsTab({
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 ওয়েবসাইটের নাম, ট্যাগলাইন, নতুন ভিজিটরদের জন্য ডিফল্ট থিম ও হোমপেজের SEO মেটা টাইটেল/বিবরণ সেট করুন।
               </p>
+            </div>
+          </div>
+
+          {/* Website Logo Upload & Global Preview */}
+          <div className="rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-800/80 p-4 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-center gap-3.5">
+                <div className="h-16 w-16 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 flex items-center justify-center p-1.5 shrink-0 overflow-hidden shadow-xs">
+                  {formState.siteLogoUrl?.trim() ? (
+                    <img
+                      src={formState.siteLogoUrl.trim()}
+                      alt="Website Logo Preview"
+                      crossOrigin="anonymous"
+                      className="h-full w-full object-contain rounded-xl"
+                    />
+                  ) : (
+                    <MedhaLogo className="h-full w-full" withBackground />
+                  )}
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h5 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">
+                      ওয়েবসাইট লগো (Website Logo)
+                    </h5>
+                    <span
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                        formState.siteLogoUrl?.trim()
+                          ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+                          : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {formState.siteLogoUrl?.trim() ? 'কাস্টম লগো সক্রিয়' : 'ডিফল্ট লগো'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                    নতুন লগো আপলোড করলে ওয়েবসাইটের হেডার, ফুটার, লগইন, ব্রাউজার আইকন, নোটিফিকেশন এবং প্রশ্ন/রেজাল্ট PDF-এর হেডার ও ওয়াটারমার্কসহ সব জায়গায় স্বয়ংক্রিয়ভাবে পরিবর্তন হবে।
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <input
+                  ref={logoInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                  onChange={handleSelectLogoFile}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  disabled={uploadingLogo || saving}
+                  onClick={() => logoInputRef.current?.click()}
+                  className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shadow-xs transition-colors"
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  <span>নতুন লগো আপলোড করুন</span>
+                </button>
+
+                {formState.siteLogoUrl?.trim() && (
+                  <button
+                    type="button"
+                    disabled={uploadingLogo || saving}
+                    onClick={handleResetSiteLogo}
+                    className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    <span>ডিফল্ট লগোতে ফিরুন</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">
+                লগো ইমেজ URL (স্বচ্ছ/Transparent PNG হলে PDF ওয়াটারমার্ক সবচেয়ে সুন্দর দেখায়)
+              </label>
+              <input
+                type="url"
+                maxLength={500}
+                value={formState.siteLogoUrl || ''}
+                onChange={(e) =>
+                  setFormState((prev) => ({ ...prev, siteLogoUrl: e.target.value }))
+                }
+                placeholder="https://res.cloudinary.com/... (খালি রাখলে ডিফল্ট লগো দেখাবে)"
+                className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-xs text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-emerald-500"
+              />
             </div>
           </div>
 
@@ -1104,7 +1356,7 @@ export default function AdminPlatformSettingsTab({
 
             <button
               type="submit"
-              disabled={saving || resetting || uploadingBanner}
+              disabled={saving || resetting || uploadingBanner || uploadingLogo}
               className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-black shadow-md shadow-emerald-600/20 flex items-center gap-2 cursor-pointer disabled:opacity-60"
             >
               {saving ? (
@@ -1206,6 +1458,101 @@ export default function AdminPlatformSettingsTab({
                     <Check className="h-4 w-4" />
                   )}
                   <span>ক্রপ ও আপলোড করুন</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Interactive 1:1 Logo Cropper Modal */}
+      {logoCropSourceUrl && (
+        <div className="fixed inset-0 z-[110] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-black text-slate-900 dark:text-white">
+                  ওয়েবসাইট লগো ক্রপ ও সেভ (1:1 PNG)
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  স্বচ্ছ ব্যাকগ্রাউন্ড সংরক্ষিত রেখে ৫১২×৫১২px PNG হিসেবে সেভ হবে — {logoCropSourceName}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleCloseLogoCropper}
+                disabled={uploadingLogo}
+                className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="relative w-full h-72 sm:h-80 bg-slate-900">
+              <Cropper
+                image={logoCropSourceUrl}
+                crop={logoCrop}
+                zoom={logoZoom}
+                aspect={1}
+                onCropChange={setLogoCrop}
+                onZoomChange={setLogoZoom}
+                onCropComplete={(_croppedArea, pixels) => setLogoCroppedPixels(pixels)}
+              />
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div className="flex items-center gap-3">
+                <ZoomIn className="h-4 w-4 text-slate-500 shrink-0" />
+                <input
+                  type="range"
+                  min={1}
+                  max={3}
+                  step={0.05}
+                  value={logoZoom}
+                  onChange={(e) => setLogoZoom(Number(e.target.value))}
+                  className="w-full accent-emerald-600 cursor-pointer"
+                />
+                <span className="text-xs font-bold text-slate-600 dark:text-slate-300 w-10 text-right">
+                  {logoZoom.toFixed(1)}x
+                </span>
+              </div>
+
+              {uploadingLogo && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs font-bold text-emerald-600">
+                    <span>লগো আপলোড ও সব জায়গায় সিঙ্ক হচ্ছে...</span>
+                    <span>{logoUploadProgress}%</span>
+                  </div>
+                  <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                    <div
+                      className="h-full bg-emerald-600 transition-all duration-200"
+                      style={{ width: `${logoUploadProgress}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-3">
+                <button
+                  type="button"
+                  disabled={uploadingLogo}
+                  onClick={handleCloseLogoCropper}
+                  className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-50"
+                >
+                  বাতিল
+                </button>
+                <button
+                  type="button"
+                  disabled={uploadingLogo || !logoCroppedPixels}
+                  onClick={handleConfirmLogoCropAndUpload}
+                  className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  {uploadingLogo ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Check className="h-4 w-4" />
+                  )}
+                  <span>লগো আপলোড ও কার্যকর করুন</span>
                 </button>
               </div>
             </div>

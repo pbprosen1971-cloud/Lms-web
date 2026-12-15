@@ -109,6 +109,7 @@ service cloud.firestore {
           'maintenanceMessage',
           'siteName',
           'siteTagline',
+          'siteLogoUrl',
           'defaultTheme',
           'seoTitle',
           'seoDescription',
@@ -140,6 +141,7 @@ service cloud.firestore {
         isOptionalBoundedString(data, 'maintenanceTitle', 160) &&
         isOptionalBoundedString(data, 'maintenanceMessage', 1000) &&
         isOptionalBoundedString(data, 'siteTagline', 160) &&
+        isOptionalBoundedString(data, 'siteLogoUrl', 500) &&
         isOptionalBoundedString(data, 'seoTitle', 160) &&
         isOptionalBoundedString(data, 'seoDescription', 400) &&
         isOptionalBoundedString(data, 'whatsappUrl', 300) &&
@@ -388,14 +390,46 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
-    // Active Course Enrollments: Strictly Admin-managed; users can read only their own enrollment
+    function isFreePublishedJobCourse(courseId) {
+      return isJobCoursePublished(courseId) &&
+        get(/databases/$(database)/documents/jobExamCourses/$(courseId)).data.fee is number &&
+        get(/databases/$(database)/documents/jobExamCourses/$(courseId)).data.fee == 0;
+    }
+
+    function isValidFreeJobEnrollment(enrollmentId, reqData) {
+      return isAuthenticated() &&
+        reqData.userId == request.auth.uid &&
+        reqData.courseId is string &&
+        reqData.courseId.size() > 0 &&
+        reqData.courseId.size() <= 128 &&
+        enrollmentId == request.auth.uid + '_' + reqData.courseId &&
+        reqData.id == enrollmentId &&
+        reqData.status == 'active' &&
+        reqData.amount == 0 &&
+        reqData.keys().hasAll(['id', 'userId', 'courseId', 'courseTitle', 'purchaseId', 'amount', 'status', 'grantedAt', 'grantedBy']) &&
+        reqData.keys().hasOnly(['id', 'userId', 'courseId', 'courseTitle', 'purchaseId', 'amount', 'status', 'grantedAt', 'grantedBy', 'userName', 'userEmail']) &&
+        reqData.courseTitle is string &&
+        reqData.courseTitle.size() <= 300 &&
+        reqData.purchaseId is string &&
+        reqData.purchaseId.size() <= 160 &&
+        reqData.grantedAt is string &&
+        reqData.grantedAt.size() <= 64 &&
+        reqData.grantedBy is string &&
+        reqData.grantedBy.size() <= 80 &&
+        (!('userName' in reqData) || (reqData.userName is string && reqData.userName.size() <= 160)) &&
+        (!('userEmail' in reqData) || (reqData.userEmail is string && reqData.userEmail.size() <= 200)) &&
+        isFreePublishedJobCourse(reqData.courseId);
+    }
+
+    // Active Course Enrollments: Admin-managed for paid courses; self-enrollment permitted strictly for published fee == 0 courses
     match /jobExamEnrollments/{enrollmentId} {
       allow get: if isAdmin() || (
         isAuthenticated() &&
         (startsWithUidPrefix(enrollmentId) || (resource != null && resource.data.userId == request.auth.uid))
       );
       allow list: if isAdmin() || (isAuthenticated() && resource.data.userId == request.auth.uid);
-      allow create, update, delete: if isAdmin();
+      allow create: if isAdmin() || isValidFreeJobEnrollment(enrollmentId, request.resource.data);
+      allow update, delete: if isAdmin();
     }
 
     // Course Exam Attempts & Results: Separate from global 'results'

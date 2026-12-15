@@ -52,6 +52,7 @@ import {
   subscribeUserJobPurchases,
   subscribeUserCourseAttempts,
   submitJobExamPurchaseRequest,
+  enrollFreeJobCourse,
   validateCourseCoupon,
 } from '../services/jobExamBatchService';
 import {
@@ -121,6 +122,8 @@ export default function JobExamBatchView({
   const [paymentSuccessTrx, setPaymentSuccessTrx] = useState('');
   const [copiedCourseId, setCopiedCourseId] = useState<string | null>(null);
   const [shareToastMsg, setShareToastMsg] = useState<string>('');
+  const [enrollingFreeCourse, setEnrollingFreeCourse] = useState<boolean>(false);
+  const [freeEnrollError, setFreeEnrollError] = useState<string>('');
   const lastHandledSlugRef = useRef<string>('');
   const isFirstSubViewRenderRef = useRef<boolean>(true);
 
@@ -503,6 +506,7 @@ export default function JobExamBatchView({
     const slug = getCourseShareSlug(course);
     lastHandledSlugRef.current = slug;
     resetCouponState();
+    setFreeEnrollError('');
     setExpandedSyllabusIdx(null);
     setDetailsCourse(course);
     onSelectCourseSlug?.(slug);
@@ -511,6 +515,7 @@ export default function JobExamBatchView({
   const closeCourseDetails = () => {
     lastHandledSlugRef.current = '';
     resetCouponState();
+    setFreeEnrollError('');
     setExpandedSyllabusIdx(null);
     setDetailsCourse(null);
     onSelectCourseSlug?.('');
@@ -528,6 +533,56 @@ export default function JobExamBatchView({
     setPaymentError('');
     setPaymentSuccessTrx('');
     setCheckoutCourse(course);
+  };
+
+  const handleDirectFreeEnroll = async (course: JobExamCourse) => {
+    if (!user) {
+      setDetailsCourse(null);
+      setView('login');
+      return;
+    }
+    if (Number(course.fee || 0) > 0) {
+      handleOpenCourseCheckout(course);
+      return;
+    }
+
+    setFreeEnrollError('');
+    setEnrollingFreeCourse(true);
+    const res = await enrollFreeJobCourse({
+      userId: user.uid || user.id,
+      userName: user.fullName || user.name || 'শিক্ষার্থী',
+      userEmail: user.email || '',
+      course,
+    });
+    setEnrollingFreeCourse(false);
+
+    if (!res.success || !res.enrollment) {
+      setFreeEnrollError(res.error || 'ভর্তি কনফার্ম করতে সমস্যা হয়েছে। আবার চেষ্টা করুন।');
+      return;
+    }
+
+    setEnrollments((prev) => ({
+      ...prev,
+      [course.id]: res.enrollment!,
+    }));
+    const slug = getCourseShareSlug(course);
+    lastHandledSlugRef.current = slug;
+    setDetailsCourse(null);
+    setShowActiveSyllabusModal(false);
+    setActiveExpandedSyllabusIdx(null);
+    setActiveCourse(course);
+    onSelectCourseSlug?.(slug);
+    scrollPageToTopInstant();
+
+    try {
+      confetti({
+        particleCount: 55,
+        spread: 60,
+        origin: { y: 0.65 },
+      });
+    } catch {
+      // ignore confetti errors
+    }
   };
 
   const handleEnterCourse = (course: JobExamCourse) => {
@@ -1177,10 +1232,16 @@ export default function JobExamBatchView({
                       কোর্স ফি
                     </span>
                     <span className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tabular-nums tracking-tight">
-                      <span className="text-emerald-600 dark:text-emerald-400 font-extrabold mr-0.5">
-                        ৳
-                      </span>
-                      {toBengaliDigits(course.fee)}
+                      {Number(course.fee) === 0 ? (
+                        <span className="text-emerald-600 dark:text-emerald-400">Free</span>
+                      ) : (
+                        <>
+                          <span className="text-emerald-600 dark:text-emerald-400 font-extrabold mr-0.5">
+                            ৳
+                          </span>
+                          {toBengaliDigits(course.fee)}
+                        </>
+                      )}
                     </span>
                   </div>
 
@@ -1435,8 +1496,9 @@ export default function JobExamBatchView({
                   </div>
                 )}
 
-                {/* Use Coupons Code Field (Right at bottom of enrollment popup) */}
-                {!(user && enrollments[detailsCourse.id]?.status === 'active') &&
+                {/* Use Coupons Code Field (Only for paid courses with fee > 0) */}
+                {Number(detailsCourse.fee || 0) > 0 &&
+                  !(user && enrollments[detailsCourse.id]?.status === 'active') &&
                   !(user && pendingByCourseId[detailsCourse.id]) && (
                     <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 space-y-2.5">
                       <label className="flex flex-wrap items-center gap-1.5 text-xs font-extrabold text-slate-800 dark:text-slate-100">
@@ -1508,6 +1570,14 @@ export default function JobExamBatchView({
                     </div>
                   )}
 
+                {/* Free Enrollment Error (if any) */}
+                {freeEnrollError && (
+                  <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300 font-semibold flex items-start gap-2">
+                    <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                    <span>{freeEnrollError}</span>
+                  </div>
+                )}
+
                 {/* Pending notification if any */}
                 {user && pendingByCourseId[detailsCourse.id] && (
                   <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-200 font-semibold flex items-start gap-2">
@@ -1560,6 +1630,25 @@ export default function JobExamBatchView({
                   className="px-6 py-3 rounded-xl bg-amber-500/80 text-white text-sm font-extrabold cursor-not-allowed"
                 >
                   পেমেন্ট যাচাই চলছে...
+                </button>
+              ) : Number(detailsCourse.fee || 0) <= 0 ? (
+                <button
+                  type="button"
+                  disabled={enrollingFreeCourse}
+                  onClick={() => handleDirectFreeEnroll(detailsCourse)}
+                  className="px-7 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-70 text-white text-sm font-extrabold shadow-lg shadow-emerald-600/20 flex items-center gap-2 cursor-pointer"
+                >
+                  {enrollingFreeCourse ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <span>ভর্তি কনফার্ম হচ্ছে...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>ভর্তি কনফার্ম</span>
+                      <ArrowRight className="h-4 w-4" />
+                    </>
+                  )}
                 </button>
               ) : (
                 <button

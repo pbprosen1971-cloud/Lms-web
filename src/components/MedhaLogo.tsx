@@ -1,4 +1,8 @@
-import React from 'react';
+import React, { useState, useEffect, useSyncExternalStore } from 'react';
+import {
+  getGlobalSiteLogoUrl,
+  subscribeGlobalSiteLogo,
+} from '../services/platformSettingsService';
 
 interface MedhaLogoProps extends React.SVGProps<SVGSVGElement> {
   className?: string;
@@ -8,14 +12,39 @@ interface MedhaLogoProps extends React.SVGProps<SVGSVGElement> {
 }
 
 /**
- * MedhaLogo - Updated brand logo featuring the continuous stylized 'M' monogram
- * with origami blue inner fold, crisp white ribbon paths, and verified checkmark badge.
+ * MedhaLogo - Brand logo that dynamically reflects any Admin-uploaded custom logo
+ * across the website and falls back to the built-in stylized 'M' monogram SVG.
  */
 export default function MedhaLogo({
   className = 'h-6 w-6',
   withBackground = false,
+  style,
   ...props
 }: MedhaLogoProps) {
+  const customLogoUrl = useSyncExternalStore(
+    subscribeGlobalSiteLogo,
+    getGlobalSiteLogoUrl,
+    getGlobalSiteLogoUrl
+  );
+  const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [customLogoUrl]);
+
+  if (customLogoUrl && !imgError) {
+    return (
+      <img
+        src={customLogoUrl}
+        alt="Site Logo"
+        crossOrigin="anonymous"
+        onError={() => setImgError(true)}
+        className={`object-contain rounded-xl ${className}`}
+        style={style}
+      />
+    );
+  }
+
   if (withBackground) {
     return (
       <svg
@@ -23,6 +52,7 @@ export default function MedhaLogo({
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
         className={className}
+        style={style}
         {...props}
       >
         <defs>

@@ -50,6 +50,7 @@ import {
   batchSaveLiveExamsOrder,
   compareLiveExams,
 } from '../services/firestoreService';
+import { auth } from '../lib/firebase';
 import {
   safeTimestampToString,
   safeDateOnlyString,
@@ -463,31 +464,48 @@ export const AdminLiveArchivedExamTab: React.FC<AdminLiveArchivedExamTabProps> =
   };
 
   const handleOpenPdfModal = (exam: Exam) => {
+    setErrorMsg('');
     setPdfModalExam(exam);
     setPdfProgressText('');
   };
 
   const handleDownloadPdf = async (version: ExamPdfVersion) => {
     if (!pdfModalExam) return;
+
+    const isAdminUser =
+      currentUser?.role === 'admin' ||
+      (currentUser?.email || auth.currentUser?.email || '').toLowerCase().trim() ===
+        'pbprosen1971@gmail.com';
+    if (!isAdminUser) {
+      showNotification('শুধুমাত্র অ্যাডমিন প্রশ্ন PDF ডাউনলোড করতে পারবেন।', true);
+      setPdfModalExam(null);
+      return;
+    }
+
     try {
       setIsGeneratingPdf(true);
+      setErrorMsg('');
       setPdfProgressText('পরীক্ষার প্রশ্নাবলী লোড করা হচ্ছে...');
       const questions = await fetchExamQuestions(pdfModalExam);
       if (!questions || questions.length === 0) {
-        alert('এই পরীক্ষায় এখনও কোনো প্রশ্ন যোগ করা হয়নি। প্রশ্ন যোগ করার পর PDF ডাউনলোড করতে পারবেন।');
-        setIsGeneratingPdf(false);
-        setPdfProgressText('');
+        showNotification(
+          'এই পরীক্ষায় এখনও কোনো প্রশ্ন যোগ করা হয়নি। প্রশ্ন যোগ করার পর PDF ডাউনলোড করতে পারবেন।',
+          true
+        );
+        setPdfModalExam(null);
         return;
       }
       await downloadExamQuestionPdf(pdfModalExam, questions, {
         version,
         onProgress: (status) => setPdfProgressText(status),
       });
-      showNotification(`"${pdfModalExam.title}" এর PDF সফলভাবে ডাউনলোড হয়েছে!`);
+      showNotification(`"${pdfModalExam.title}" এর কমপ্যাক্ট ২-কলাম A4 PDF ডাউনলোড হয়েছে!`);
       setPdfModalExam(null);
-    } catch (err) {
+    } catch (err: any) {
       console.error('PDF download error:', err);
-      showNotification('PDF তৈরিতে সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।', true);
+      const msg = err?.message || 'PDF তৈরিতে সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।';
+      showNotification(msg, true);
+      setPdfModalExam(null);
     } finally {
       setIsGeneratingPdf(false);
       setPdfProgressText('');
@@ -1313,10 +1331,10 @@ export const AdminLiveArchivedExamTab: React.FC<AdminLiveArchivedExamTabProps> =
             {/* 2 Version Options */}
             <div className="space-y-3">
               <div className="text-xs font-bold text-slate-600 dark:text-slate-400">
-                কোন সংস্করণে ডাউনলোড করতে চান নির্বাচন করুন:
+                কমপ্যাক্ট ২-কলাম A4 PDF সংস্করণ নির্বাচন করুন:
               </div>
 
-              {/* Version 1: Questions & Options Only */}
+              {/* Version 1: Simple 2-Column A4 Layout (Questions & Options Only + Group Logo Watermark) */}
               <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-primary/50 bg-white dark:bg-slate-800/60 hover:bg-slate-50/70 dark:hover:bg-slate-800 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
@@ -1324,11 +1342,11 @@ export const AdminLiveArchivedExamTab: React.FC<AdminLiveArchivedExamTabProps> =
                       ভার্সন ১
                     </span>
                     <h4 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">
-                      শুধুমাত্র প্রশ্ন ও অপশন (উত্তর ছাড়া)
+                      শুধুমাত্র প্রশ্ন ও অপশন (২-কলাম কমপ্যাক্ট A4)
                     </h4>
                   </div>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                    শিক্ষার্থীদের অফলাইন পরীক্ষা নেওয়া বা প্রিন্ট করার জন্য আদর্শ। এতে কোনো উত্তর বা ব্যাখ্যা থাকবে না।
+                    গ্রুপের লগো ওয়াটারমার্কসহ সিম্পল ২-কলাম লেআউটে শুধুমাত্র প্রশ্ন ও অপশন। প্রতিটি পেজের উচ্চতা মেপে কম পেজেই সাজানো (কোনো প্রশ্ন বা অপশন বাদ পড়বে না)।
                   </p>
                 </div>
                 <button
@@ -1342,7 +1360,7 @@ export const AdminLiveArchivedExamTab: React.FC<AdminLiveArchivedExamTabProps> =
                 </button>
               </div>
 
-              {/* Version 2: Questions, Options with Highlighted Answers & Explanations */}
+              {/* Version 2: 2-Column A4 Layout with ONLY Correct Option Highlighted & Explanations */}
               <div className="p-4 rounded-2xl border border-emerald-200 dark:border-emerald-900/60 hover:border-emerald-500/50 bg-emerald-50/30 dark:bg-emerald-950/20 hover:bg-emerald-50/60 dark:hover:bg-emerald-950/40 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
@@ -1350,11 +1368,11 @@ export const AdminLiveArchivedExamTab: React.FC<AdminLiveArchivedExamTabProps> =
                       ভার্সন ২
                     </span>
                     <h4 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">
-                      প্রশ্ন, সঠিক উত্তর ও ব্যাখ্যাসহ
+                      সঠিক উত্তর (লাল রঙে) ও ব্যাখ্যাসহ (২-কলাম কমপ্যাক্ট A4)
                     </h4>
                   </div>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                    সঠিক উত্তর অপশন স্পষ্টভাবে হাইলাইট করা থাকবে এবং প্রশ্নের বিস্তারিত ব্যাখ্যা (যদি থাকে) যুক্ত থাকবে।
+                    ৪টি অপশনের মধ্যে শুধুমাত্র সঠিক অপশনটির লেখা লাল রঙে থাকবে এবং লগো ওয়াটারমার্ক ও ব্যাখ্যাসহ কম পেজে সাজানো সমাধান।
                   </p>
                 </div>
                 <button
