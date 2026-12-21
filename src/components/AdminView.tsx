@@ -49,6 +49,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Briefcase,
+  Mail,
 } from 'lucide-react';
 import {
   Exam,
@@ -121,6 +122,7 @@ import AdminJobResultManagement from './AdminJobResultManagement';
 import AdminArticleManagement from './AdminArticleManagement';
 import AdminJobExamBatchManager from './AdminJobExamBatchManager';
 import AdminPlatformSettingsTab from './AdminPlatformSettingsTab';
+import AdminEmailManagement from './AdminEmailManagement';
 import { isMathSubject, hasMathMarkup, MathRichText } from '../lib/mathText';
 
 const formatBanglaDateTime = (dateTimeStr: string) => {
@@ -188,7 +190,7 @@ export default function AdminView({
   onSaveUpcomingExamSettings,
   platformSettings,
 }: AdminViewProps) {
-  const [activeTab, setActiveTab] = useState<'analytics' | 'students' | 'results' | 'create_exam' | 'questions' | 'question_management' | 'settings' | 'upcoming_exams' | 'live_archived_exams' | 'google_sheets' | 'referral_leaderboard' | 'study_materials' | 'payments' | 'notifications' | 'csv_diagnostics' | 'job_results' | 'articles' | 'job_exam_batch'>('analytics');
+  const [activeTab, setActiveTab] = useState<'analytics' | 'students' | 'results' | 'create_exam' | 'questions' | 'question_management' | 'settings' | 'upcoming_exams' | 'live_archived_exams' | 'google_sheets' | 'referral_leaderboard' | 'study_materials' | 'payments' | 'notifications' | 'csv_diagnostics' | 'job_results' | 'articles' | 'job_exam_batch' | 'email_management'>('analytics');
   const isFirstAdminTabRenderRef = useRef<boolean>(true);
   useEffect(() => {
     if (isFirstAdminTabRenderRef.current) {
@@ -2800,6 +2802,27 @@ export default function AdminView({
             </span>
           </button>
 
+          {/* TAB: Email Template Management */}
+          <button
+            type="button"
+            onClick={() => { setActiveTab('email_management'); setSearchQuery(''); }}
+            title="Email Template Management"
+            className={`w-full rounded-xl text-xs sm:text-sm font-bold flex items-center transition-all cursor-pointer ${
+              isAdminSidebarCollapsed
+                ? 'p-3 lg:justify-center'
+                : 'p-3.5 gap-2.5 justify-start'
+            } ${
+              activeTab === 'email_management'
+                ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/25'
+                : 'bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/50 border border-slate-200/80 dark:border-slate-700 text-slate-800 dark:text-slate-100'
+            }`}
+          >
+            <Mail className="h-4.5 w-4.5 shrink-0" />
+            <span className={`truncate text-left ${isAdminSidebarCollapsed ? 'lg:hidden' : 'inline'}`}>
+              Email Template Management
+            </span>
+          </button>
+
           {/* TAB 15: Settings */}
           <button
             type="button"
@@ -4754,6 +4777,14 @@ export default function AdminView({
           {/* TAB: JOB EXAM BATCH MANAGEMENT */}
           {activeTab === 'job_exam_batch' && (
             <AdminJobExamBatchManager currentUser={currentUser} />
+          )}
+
+          {/* TAB: EMAIL TEMPLATE MANAGEMENT */}
+          {activeTab === 'email_management' && (
+            <AdminEmailManagement
+              currentUser={currentUser}
+              onShowToast={showAdminToast}
+            />
           )}
 
           {/* TAB: PLATFORM SETTINGS */}

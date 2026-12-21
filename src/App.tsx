@@ -593,6 +593,12 @@ export default function App() {
           studentId: String(data.studentId || data.userId || 'guest'),
           studentName: String(data.studentName || 'ইউজার'),
           studentEmail: String(data.studentEmail || ''),
+          studentAvatar:
+            typeof data.studentAvatar === 'string' && /^https?:\/\//i.test(data.studentAvatar.trim())
+              ? data.studentAvatar.trim().slice(0, 1000)
+              : typeof data.studentPhotoURL === 'string' && /^https?:\/\//i.test(data.studentPhotoURL.trim())
+              ? data.studentPhotoURL.trim().slice(0, 1000)
+              : '',
           examId: String(data.examId || ''),
           examTitle: String(data.examTitle || ''),
           subject: String(data.subject || ''),

@@ -8,7 +8,18 @@ import { MOCK_LEADERBOARD } from '../data';
 import { toBengaliDigits } from '../lib/dateUtils';
 import { matchesExamId } from '../lib/examIdUtils';
 
-// Fallback diverse avatar list for mock/real students lacking photos
+/**
+ * Validates and normalizes profile photo URLs (http/https only, bounded length)
+ */
+export function sanitizeAvatarUrl(url?: string | null): string {
+  if (!url || typeof url !== 'string') return '';
+  const trimmed = url.trim();
+  if (!trimmed || trimmed.length > 1000) return '';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return '';
+}
+
+// Fallback diverse avatar list for mock preset entries lacking photos
 export const DEFAULT_LEADERBOARD_AVATARS = [
   'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=120',
   'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&q=80&w=120',
@@ -190,6 +201,7 @@ export interface CalculateLeaderboardOptions {
   selectedMonthKey?: string; // e.g. '2026-10'
   currentUser?: UserProfile | null;
   limit?: number;
+  userAvatarsMap?: Record<string, string>;
 }
 
 export interface CalculateLeaderboardResult {
@@ -219,6 +231,7 @@ export function calculateLeaderboard({
   selectedMonthKey,
   currentUser,
   limit = 5,
+  userAvatarsMap,
 }: CalculateLeaderboardOptions): CalculateLeaderboardResult {
   const currentUserId = currentUser?.id || currentUser?.uid;
   const currentUserEmail = currentUser?.email?.toLowerCase().trim();
@@ -288,13 +301,32 @@ export function calculateLeaderboard({
       (currentUserEmail && r.studentEmail && r.studentEmail.toLowerCase().trim() === currentUserEmail) ||
       (currentUserName && r.studentName && r.studentName.trim().toLowerCase() === currentUserName);
 
+    const currentUserAvatar = isCurrent
+      ? sanitizeAvatarUrl(currentUser?.avatar || currentUser?.photoURL)
+      : '';
+    const liveProfileAvatar = sanitizeAvatarUrl(userAvatarsMap?.[studentKey]);
+    const resultAvatar = sanitizeAvatarUrl(r.studentAvatar || r.studentPhotoURL);
+
     if (!studentMetadataMap.has(studentKey)) {
       studentMetadataMap.set(studentKey, {
         studentId: studentKey,
         name: r.studentName || (isCurrent ? currentUser?.name || 'আপনি' : 'মেধাবী শিক্ষার্থী'),
-        avatar: isCurrent ? currentUser?.avatar || currentUser?.photoURL : undefined,
+        avatar: currentUserAvatar || liveProfileAvatar || resultAvatar || undefined,
         isCurrentUser: !!isCurrent,
       });
+    } else {
+      const existingMeta = studentMetadataMap.get(studentKey)!;
+      if (isCurrent) {
+        existingMeta.isCurrentUser = true;
+        if (currentUserAvatar) {
+          existingMeta.avatar = currentUserAvatar;
+        }
+      } else if (liveProfileAvatar) {
+        existingMeta.avatar = liveProfileAvatar;
+      } else if (resultAvatar) {
+        // Chronological ascending order means a later result carries the fresher photo
+        existingMeta.avatar = resultAvatar;
+      }
     }
 
     // Unique key for the live exam
@@ -494,10 +526,10 @@ export function calculateLeaderboard({
     });
   }
 
-  // Recalculate ranks for final output
+  // Recalculate ranks for final output (keep undefined for real users without a profile photo)
   const outputEntries = finalLeaderboard.slice(0, limit).map((entry, idx) => ({
     ...entry,
-    avatar: entry.avatar || DEFAULT_LEADERBOARD_AVATARS[idx % DEFAULT_LEADERBOARD_AVATARS.length],
+    avatar: sanitizeAvatarUrl(entry.avatar) || undefined,
     rank: idx + 1,
   }));
 

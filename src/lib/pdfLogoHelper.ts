@@ -18,31 +18,42 @@ const FALLBACK_MEDHA_LOGO_SVG = `
 </svg>
 `.trim();
 
-function loadImageWithCors(src: string): Promise<HTMLImageElement | null> {
+function loadImageWithCors(src: string, timeoutMs = 3500): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
+    let settled = false;
+    const finish = (img: HTMLImageElement | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(img);
+    };
+    const timer = setTimeout(() => finish(null), timeoutMs);
     const img = new Image();
     img.crossOrigin = 'anonymous';
-    img.onload = () => resolve(img);
-    img.onerror = () => resolve(null);
+    img.onload = () => finish(img);
+    img.onerror = () => finish(null);
     img.src = src;
   });
 }
 
 function loadFallbackSvgImage(): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
-    const fallbackImg = new Image();
+    let settled = false;
     const svgBlob = new Blob([FALLBACK_MEDHA_LOGO_SVG], {
       type: 'image/svg+xml;charset=utf-8',
     });
     const blobUrl = URL.createObjectURL(svgBlob);
-    fallbackImg.onload = () => {
+    const finish = (img: HTMLImageElement | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
       URL.revokeObjectURL(blobUrl);
-      resolve(fallbackImg);
+      resolve(img);
     };
-    fallbackImg.onerror = () => {
-      URL.revokeObjectURL(blobUrl);
-      resolve(null);
-    };
+    const timer = setTimeout(() => finish(null), 2000);
+    const fallbackImg = new Image();
+    fallbackImg.onload = () => finish(fallbackImg);
+    fallbackImg.onerror = () => finish(null);
     fallbackImg.src = blobUrl;
   });
 }

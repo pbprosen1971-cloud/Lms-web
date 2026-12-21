@@ -18,6 +18,21 @@ import {
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { PaymentMethodConfig, PaymentMethodType, PaymentRequest } from '../types';
+import { triggerAutomatedEmailEvent } from './emailService';
+
+function formatEmailDateBn(iso: string): string {
+  try {
+    return new Intl.DateTimeFormat('bn-BD', {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date(iso));
+  } catch {
+    return iso;
+  }
+}
 
 export const DEFAULT_PAYMENT_CONFIGS: Record<PaymentMethodType, PaymentMethodConfig> = {
   bkash: {
@@ -357,6 +372,28 @@ export async function approvePaymentRequest(
     },
     { merge: true }
   );
+
+  // 3. Non-blocking automated confirmation email (only on transition to approved)
+  const resolvedNote = adminNote !== undefined ? adminNote.trim() : (request.adminNote || '');
+  void triggerAutomatedEmailEvent({
+    eventKey: 'payment_approved',
+    referenceType: 'payment_request',
+    referenceId: request.id,
+    userId: request.userId,
+    userName: request.userName || 'সম্মানিত শিক্ষার্থী',
+    userEmail: request.userEmail || '',
+    variables: {
+      userName: request.userName || 'সম্মানিত শিক্ষার্থী',
+      userEmail: request.userEmail || '',
+      serviceName: request.packageTitle || 'প্রিমিয়াম মেম্বারশিপ',
+      amount: `৳ ${request.amount}`,
+      transactionId: request.transactionId || '',
+      paymentDate: formatEmailDateBn(nowIso),
+      adminNote: resolvedNote,
+    },
+  }).catch((err) => {
+    console.warn('Non-blocking payment_approved email trigger skipped:', err?.message || err);
+  });
 }
 
 /**
@@ -369,13 +406,35 @@ export async function rejectPaymentRequest(
 ): Promise<void> {
   const nowIso = new Date().toISOString();
   const reqRef = doc(db, 'paymentRequests', request.id);
+  const resolvedNote = adminNote !== undefined ? adminNote.trim() : (request.adminNote || '');
 
   await updateDoc(reqRef, {
     status: 'rejected',
-    adminNote: adminNote !== undefined ? adminNote.trim() : (request.adminNote || ''),
+    adminNote: resolvedNote,
     rejectedAt: nowIso,
     rejectedBy: adminEmailOrName || 'Admin',
     updatedAt: nowIso
+  });
+
+  // Non-blocking automated rejection email (only on transition to rejected)
+  void triggerAutomatedEmailEvent({
+    eventKey: 'payment_rejected',
+    referenceType: 'payment_request',
+    referenceId: request.id,
+    userId: request.userId,
+    userName: request.userName || 'সম্মানিত শিক্ষার্থী',
+    userEmail: request.userEmail || '',
+    variables: {
+      userName: request.userName || 'সম্মানিত শিক্ষার্থী',
+      userEmail: request.userEmail || '',
+      serviceName: request.packageTitle || 'প্রিমিয়াম মেম্বারশিপ',
+      amount: `৳ ${request.amount}`,
+      transactionId: request.transactionId || '',
+      paymentDate: formatEmailDateBn(nowIso),
+      adminNote: resolvedNote,
+    },
+  }).catch((err) => {
+    console.warn('Non-blocking payment_rejected email trigger skipped:', err?.message || err);
   });
 }
 

@@ -222,6 +222,9 @@ export default function ExamView({ exam, user, onExamSubmit, setView }: ExamView
       studentId: currentUid,
       studentName: user?.name || user?.fullName || 'অতিথি শিক্ষার্থী',
       studentEmail: user?.email || 'guest@medha.com',
+      studentAvatar: /^https?:\/\//i.test(String(user?.avatar || user?.photoURL || '').trim())
+        ? String(user?.avatar || user?.photoURL || '').trim().slice(0, 1000)
+        : '',
       score: score,
       totalMarks: totalMarks,
       percentage: percentage,

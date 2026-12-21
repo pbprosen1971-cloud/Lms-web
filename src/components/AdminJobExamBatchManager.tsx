@@ -1093,6 +1093,7 @@ export default function AdminJobExamBatchManager({
 
   const [attemptCourseFilter, setAttemptCourseFilter] = useState<string>('all');
   const [attemptExamFilter, setAttemptExamFilter] = useState<string>('all');
+  const [attemptTypeFilter, setAttemptTypeFilter] = useState<'all' | 'first_only' | 'retake_only'>('all');
   const [attemptSearch, setAttemptSearch] = useState('');
   const [isGeneratingAttemptsPdf, setIsGeneratingAttemptsPdf] = useState(false);
 
@@ -1120,19 +1121,58 @@ export default function AdminJobExamBatchManager({
     return true;
   });
 
-  const filteredAttempts = attempts.filter((a) => {
-    if (attemptCourseFilter !== 'all' && a.courseId !== attemptCourseFilter) return false;
-    if (attemptExamFilter !== 'all' && a.examId !== attemptExamFilter) return false;
-    if (attemptSearch.trim()) {
-      const q = attemptSearch.toLowerCase();
-      return (
-        a.studentName?.toLowerCase().includes(q) ||
-        a.studentEmail?.toLowerCase().includes(q) ||
-        a.examTitle?.toLowerCase().includes(q)
-      );
+  const filteredAttempts = (() => {
+    const baseMatches = attempts.filter((a) => {
+      if (attemptCourseFilter !== 'all' && a.courseId !== attemptCourseFilter) return false;
+      if (attemptExamFilter !== 'all' && a.examId !== attemptExamFilter) return false;
+      if (attemptTypeFilter === 'first_only') {
+        const isFirst =
+          a.isFirstAttempt === true ||
+          (a.isFirstAttempt === undefined && a.id === `${a.userId}_${a.examId}`);
+        if (!isFirst) return false;
+      } else if (attemptTypeFilter === 'retake_only') {
+        if (a.isFirstAttempt !== false) return false;
+      }
+      if (attemptSearch.trim()) {
+        const q = attemptSearch.toLowerCase();
+        return (
+          a.studentName?.toLowerCase().includes(q) ||
+          a.studentEmail?.toLowerCase().includes(q) ||
+          a.examTitle?.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+
+    if (attemptTypeFilter !== 'first_only') {
+      return baseMatches;
     }
-    return true;
-  });
+
+    // Strictly guarantee no duplicate exam per student when 'প্রথমবার' filter is active
+    const dedupedByStudentExam = new Map<string, JobExamAttempt>();
+    for (const a of baseMatches) {
+      const studentKey = (a.userId || a.studentEmail || a.studentName || a.id)
+        .toLowerCase()
+        .trim();
+      const examKey = (a.examId || a.examTitle || '').toLowerCase().trim();
+      const compositeKey = `${studentKey}__${examKey}`;
+      const existing = dedupedByStudentExam.get(compositeKey);
+      if (!existing) {
+        dedupedByStudentExam.set(compositeKey, a);
+      } else {
+        const existingTime = new Date(existing.attemptDate || 0).getTime();
+        const currentTime = new Date(a.attemptDate || 0).getTime();
+        if (currentTime < existingTime) {
+          dedupedByStudentExam.set(compositeKey, a);
+        }
+      }
+    }
+
+    return Array.from(dedupedByStudentExam.values()).sort(
+      (a, b) =>
+        new Date(b.attemptDate || 0).getTime() - new Date(a.attemptDate || 0).getTime()
+    );
+  })();
 
   const uniqueExamsInAttempts = Array.from(
     new Map<string, { id: string; title: string }>(
@@ -1166,6 +1206,12 @@ export default function AdminJobExamBatchManager({
         attemptExamFilter === 'all'
           ? 'সকল পরীক্ষা'
           : uniqueExamsInAttempts.find((ex) => ex.id === attemptExamFilter)?.title || 'নির্বাচিত পরীক্ষা';
+      const selectedAttemptTypeLabel =
+        attemptTypeFilter === 'first_only'
+          ? 'প্রথমবার (ডুপ্লিকেট ছাড়া)'
+          : attemptTypeFilter === 'retake_only'
+            ? 'পুনরায় অনুশীলন'
+            : 'সকল প্রচেষ্টা';
       const safeAdminName =
         currentUser?.name && !currentUser.name.includes('@')
           ? currentUser.name
@@ -1175,18 +1221,25 @@ export default function AdminJobExamBatchManager({
         siteName: 'মেধা এক্সাম',
         courseTitleFilter: selectedCourseTitle,
         examTitleFilter: selectedExamTitle,
+        attemptTypeLabel: selectedAttemptTypeLabel,
         generatedBy: safeAdminName,
         courseTitlesById,
       });
 
       if (ok) {
-        showToast('success', 'রেজাল্ট শীট PDF সফলভাবে ডাউনলোড হয়েছে (জিমেইল ছাড়া)।');
+        showToast(
+          'success',
+          attemptTypeFilter === 'first_only'
+            ? 'প্রথমবার পরীক্ষার মেধা তালিকা PDF ডাউনলোড হয়েছে (জিমেইল ছাড়া)।'
+            : 'মেধা তালিকা PDF সফলভাবে ডাউনলোড হয়েছে (জিমেইল ছাড়া)।'
+        );
       } else {
         showToast('error', 'রেজাল্ট শীট PDF তৈরি করতে সমস্যা হয়েছে।');
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Result sheet PDF error:', err);
-      showToast('error', 'রেজাল্ট শীট PDF তৈরি করতে সমস্যা হয়েছে।');
+      const detail = err?.message ? ` (${err.message})` : '';
+      showToast('error', `রেজাল্ট শীট PDF তৈরি করতে সমস্যা হয়েছে${detail}`);
     } finally {
       setIsGeneratingAttemptsPdf(false);
     }
@@ -2334,29 +2387,76 @@ export default function AdminJobExamBatchManager({
                                         ))}
                                       </select>
                                     </td>
-                                    <td className="p-2.5 align-top space-y-1">
+                                    <td className="p-2.5 align-top space-y-1.5">
                                       {(['optionA', 'optionB', 'optionC', 'optionD'] as const).map(
-                                        (field, idx) => (
-                                          <div key={field} className="flex items-center gap-1">
-                                            <span className="text-[10px] font-bold text-slate-400 w-3">
-                                              {['A', 'B', 'C', 'D'][idx]}
-                                            </span>
-                                            <input
-                                              type="text"
-                                              value={row[field]}
-                                              onChange={(e) =>
-                                                updateCsvRowsAndRevalidate((rows) =>
-                                                  rows.map((r) =>
-                                                    r.id === row.id
-                                                      ? { ...r, [field]: e.target.value }
-                                                      : r
+                                        (field, idx) => {
+                                          const letter = ['A', 'B', 'C', 'D'][idx];
+                                          const isCorrect = row.correctAnswerIndex === idx;
+                                          return (
+                                            <div
+                                              key={field}
+                                              className={`flex items-center gap-1.5 rounded-md p-0.5 transition-colors ${
+                                                isCorrect
+                                                  ? 'bg-emerald-50 dark:bg-emerald-950/50 ring-1 ring-emerald-500/80 dark:ring-emerald-500/70'
+                                                  : ''
+                                              }`}
+                                            >
+                                              <button
+                                                type="button"
+                                                onClick={() =>
+                                                  updateCsvRowsAndRevalidate((rows) =>
+                                                    rows.map((r) =>
+                                                      r.id === row.id
+                                                        ? { ...r, correctAnswerRaw: letter }
+                                                        : r
+                                                    )
                                                   )
-                                                )
-                                              }
-                                              className="w-full p-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px]"
-                                            />
-                                          </div>
-                                        )
+                                                }
+                                                title={
+                                                  isCorrect
+                                                    ? `সঠিক উত্তর: ${letter}`
+                                                    : `সঠিক উত্তর হিসেবে ${letter} নির্ধারণ করুন`
+                                                }
+                                                aria-label={
+                                                  isCorrect
+                                                    ? `অপশন ${letter} সঠিক উত্তর হিসেবে নির্বাচিত`
+                                                    : `অপশন ${letter} সঠিক উত্তর হিসেবে নির্বাচন করুন`
+                                                }
+                                                className={`w-5 h-5 shrink-0 rounded flex items-center justify-center text-[10px] font-bold transition-colors cursor-pointer ${
+                                                  isCorrect
+                                                    ? 'bg-emerald-600 text-white shadow-2xs'
+                                                    : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 hover:text-emerald-700 dark:hover:text-emerald-300'
+                                                }`}
+                                              >
+                                                {letter}
+                                              </button>
+                                              <input
+                                                type="text"
+                                                value={row[field]}
+                                                onChange={(e) =>
+                                                  updateCsvRowsAndRevalidate((rows) =>
+                                                    rows.map((r) =>
+                                                      r.id === row.id
+                                                        ? { ...r, [field]: e.target.value }
+                                                        : r
+                                                    )
+                                                  )
+                                                }
+                                                className={`w-full p-1 rounded border text-[11px] transition-colors ${
+                                                  isCorrect
+                                                    ? 'border-emerald-400 dark:border-emerald-600 bg-white dark:bg-slate-900 text-emerald-950 dark:text-emerald-100 font-semibold'
+                                                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'
+                                                }`}
+                                              />
+                                              {isCorrect && (
+                                                <CheckCircle2
+                                                  className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mr-0.5"
+                                                  aria-label="সঠিক উত্তর"
+                                                />
+                                              )}
+                                            </div>
+                                          );
+                                        }
                                       )}
                                     </td>
                                     <td className="p-2.5 align-top">
@@ -4238,7 +4338,7 @@ export default function AdminJobExamBatchManager({
             )}
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <select
               value={attemptCourseFilter}
               onChange={(e) => {
@@ -4266,6 +4366,19 @@ export default function AdminJobExamBatchManager({
                   {ex.title}
                 </option>
               ))}
+            </select>
+
+            <select
+              value={attemptTypeFilter}
+              onChange={(e) =>
+                setAttemptTypeFilter(e.target.value as 'all' | 'first_only' | 'retake_only')
+              }
+              aria-label="প্রচেষ্টার ধরন ফিল্টার"
+              className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold outline-none"
+            >
+              <option value="all">সকল প্রচেষ্টা</option>
+              <option value="first_only">প্রথমবার (ডুপ্লিকেট ছাড়া)</option>
+              <option value="retake_only">পুনরায় অনুশীলন</option>
             </select>
 
             <div className="relative">

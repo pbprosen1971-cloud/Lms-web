@@ -10,6 +10,18 @@ export default defineConfig(() => {
       alias: {
         '@': path.resolve(__dirname, '.'),
       },
+      dedupe: ['react', 'react-dom'],
+    },
+    optimizeDeps: {
+      include: [
+        'react',
+        'react-dom',
+        'react-router-dom',
+        'lucide-react',
+        'jspdf',
+        'jspdf-autotable',
+        'html2canvas',
+      ],
     },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.

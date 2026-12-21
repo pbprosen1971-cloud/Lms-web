@@ -132,9 +132,9 @@ export const QuestionBankPdfModal: React.FC<QuestionBankPdfModalProps> = ({
                   <span className="px-2 py-0.5 bg-emerald-600 text-white text-[10px] font-black rounded shadow-xs">
                     অপশন ১
                   </span>
-                  <span className="flex items-center gap-1 text-[10.5px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-100/80 dark:bg-emerald-950 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-800">
-                    <CheckCircle2 className="h-3 w-3 text-emerald-600" />
-                    <span>উত্তর সবুজ কালারে হাইলাইট</span>
+                  <span className="flex items-center gap-1 text-[10.5px] font-bold text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/60 px-2 py-0.5 rounded border border-rose-200 dark:border-rose-800">
+                    <CheckCircle2 className="h-3 w-3 text-rose-600" />
+                    <span>সঠিক উত্তর লাল রঙে</span>
                   </span>
                 </div>
 
@@ -143,7 +143,7 @@ export const QuestionBankPdfModal: React.FC<QuestionBankPdfModalProps> = ({
                     ১) প্রশ্ন উত্তর ব্যাখ্যা সহ PDF
                   </h4>
                   <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug">
-                    সঠিক উত্তরটি <strong className="text-emerald-700 dark:text-emerald-400">সবুজ কালারে হাইলাইট</strong> এবং প্রতিটি প্রশ্নের বিশদ সমাধান থাকবে।
+                    সঠিক অপশনটি <strong className="text-rose-600 dark:text-rose-400">লাল রঙের টেক্সটে</strong> এবং প্রতিটি প্রশ্নের বিশদ সমাধান থাকবে।
                   </p>
                 </div>
 
@@ -151,11 +151,11 @@ export const QuestionBankPdfModal: React.FC<QuestionBankPdfModalProps> = ({
                 <div className="space-y-1 pt-0.5 text-[11px]">
                   <div className="flex items-center gap-1.5 text-emerald-900 dark:text-emerald-300 font-medium">
                     <Check className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                    <span>সঠিক উত্তর স্পষ্ট সবুজ রঙে চিহ্নিত</span>
+                    <span>সঠিক অপশন স্পষ্ট লাল রঙের টেক্সটে চিহ্নিত</span>
                   </div>
                   <div className="flex items-center gap-1.5 text-emerald-900 dark:text-emerald-300 font-medium">
                     <Check className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                    <span>বিশদ ব্যাখ্যা ও রিভিশন নোটস সংযুক্ত</span>
+                    <span>২-কলাম কমপ্যাক্ট লেআউট ও বিশদ ব্যাখ্যাসহ</span>
                   </div>
                 </div>
               </div>

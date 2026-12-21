@@ -59,6 +59,8 @@ export interface ExamResult {
   studentId: string;
   studentName: string;
   studentEmail: string;
+  studentAvatar?: string;
+  studentPhotoURL?: string;
   score: number;
   totalMarks: number;
   percentage: number;
@@ -681,3 +683,93 @@ export interface PlatformSettings {
   updatedAt?: string;
   updatedBy?: string;
 }
+
+// ==========================================
+// AUTOMATED EMAIL NOTIFICATION SYSTEM TYPES
+// ==========================================
+
+export type EmailEventKey =
+  | 'payment_approved'
+  | 'payment_rejected'
+  | 'course_purchase_confirmed'
+  | 'premium_activated'
+  | 'important_announcement'
+  | 'custom';
+
+export type EmailLogStatus = 'sent' | 'failed' | 'pending';
+
+export type EmailReferenceType =
+  | 'payment_request'
+  | 'job_exam_purchase'
+  | 'announcement'
+  | 'test'
+  | 'manual_resend'
+  | 'manual_compose'
+  | 'bulk_email';
+
+export interface EmailTemplate {
+  id: string;
+  name: string;
+  eventKey: EmailEventKey | string;
+  subject: string;
+  bodyHtml: string;
+  bodyText?: string;
+  description?: string;
+  isActive: boolean;
+  isDefault?: boolean;
+  availableVariables?: string[];
+  createdAt: string;
+  updatedAt: string;
+  updatedBy?: string;
+}
+
+export interface EmailLog {
+  id: string;
+  eventKey: string;
+  idempotencyKey: string;
+  userId?: string;
+  userName: string;
+  userEmail: string;
+  subject: string;
+  emailType: string;
+  templateId?: string;
+  templateName?: string;
+  referenceType: EmailReferenceType | string;
+  referenceId?: string;
+  status: EmailLogStatus;
+  providerMessageId?: string;
+  failureReason?: string;
+  isManualResend?: boolean;
+  originalLogId?: string;
+  renderedHtml?: string;
+  variablesSnapshot?: Record<string, string>;
+  triggeredBy?: string;
+  sentAt?: string;
+  createdAt: string;
+}
+
+export interface EmailEventRecord {
+  id: string;
+  eventKey: string;
+  referenceType: EmailReferenceType | string;
+  referenceId: string;
+  status: 'processing' | 'sent' | 'failed';
+  providerMessageId?: string;
+  lastError?: string;
+  attempts: number;
+  createdAt: string;
+  updatedAt: string;
+  sentAt?: string;
+}
+
+export interface EmailConfig {
+  enabled: boolean;
+  senderName: string;
+  senderEmail: string;
+  replyToEmail?: string;
+  websiteName: string;
+  websiteUrl: string;
+  updatedAt?: string;
+  updatedBy?: string;
+}
+

@@ -265,7 +265,7 @@ export default function JobExamRunnerView({
             className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-sm font-bold cursor-pointer"
           >
             <ArrowLeft className="h-4 w-4" />
-            <span>কোর্স পেজে ফিরুন</span>
+            <span>Back</span>
           </button>
         </div>
       </div>
@@ -292,7 +292,7 @@ export default function JobExamRunnerView({
               onClick={onBackToCourse}
               className="px-5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-sm font-bold cursor-pointer"
             >
-              ফিরে যান
+              Back
             </button>
           </div>
         </div>
@@ -333,7 +333,7 @@ export default function JobExamRunnerView({
             className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs sm:text-sm font-bold transition-colors cursor-pointer"
           >
             <ArrowLeft className="h-4 w-4" />
-            <span>কোর্স পরীক্ষার তালিকায় ফিরুন</span>
+            <span>Back</span>
           </button>
 
           <button

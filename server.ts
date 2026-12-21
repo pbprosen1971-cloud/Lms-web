@@ -473,6 +473,854 @@ async function startServer() {
   });
 
   // ==========================================
+  // AUTOMATED EMAIL NOTIFICATION SYSTEM API (Resend - Server-side ONLY)
+  // Uses verified Admin Firebase ID token & Firestore REST API
+  // ==========================================
+  const EMAIL_ADMIN_ALLOWLIST = "pbprosen1971@gmail.com";
+
+  async function verifyAdminForEmailApi(
+    authHeader?: string
+  ): Promise<{ uid: string; email: string; idToken: string } | null> {
+    if (!authHeader || !authHeader.startsWith("Bearer ")) return null;
+    const idToken = authHeader.split(" ")[1];
+    if (!idToken || idToken.length < 10) return null;
+    try {
+      const cfg = getFirebasePublicConfig();
+      if (!cfg.apiKey) return null;
+      const resp = await fetch(
+        `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(cfg.apiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ idToken }),
+          signal: AbortSignal.timeout(4000),
+        }
+      );
+      if (!resp.ok) return null;
+      const json: any = await resp.json();
+      const userObj = Array.isArray(json?.users) ? json.users[0] : null;
+      const email = String(userObj?.email || "").toLowerCase().trim();
+      const emailVerified = Boolean(userObj?.emailVerified);
+      if (!userObj?.localId || !emailVerified || email !== EMAIL_ADMIN_ALLOWLIST) {
+        return null;
+      }
+      return { uid: String(userObj.localId), email, idToken };
+    } catch {
+      return null;
+    }
+  }
+
+  function emailEscapeHtml(val: string): string {
+    return String(val)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function emailSafeUrl(raw: string): string {
+    const trimmed = String(raw || "").trim();
+    return /^https?:\/\//i.test(trimmed) ? trimmed : "https://medhaexam.site";
+  }
+
+  function isValidEmailFormat(email: string): boolean {
+    const trimmed = String(email || "").trim();
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed) && trimmed.length <= 254;
+  }
+
+  function emailStripHtml(html: string): string {
+    return String(html || "")
+      .replace(/<style[\s\S]*?<\/style>/gi, "")
+      .replace(/<script[\s\S]*?<\/script>/gi, "")
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<\/(p|div|tr|li|h[1-6])>/gi, "\n")
+      .replace(/<[^>]+>/g, "")
+      .replace(/&nbsp;/g, " ")
+      .replace(/&amp;/g, "&")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+  }
+
+  function buildServerEmailHtml(
+    rawHtml: string,
+    vars: Record<string, string>,
+    websiteName: string,
+    websiteUrl: string
+  ): { html: string; text: string } {
+    const fallbacks: Record<string, string> = {
+      userName: "সম্মানিত শিক্ষার্থী",
+      websiteName: websiteName || "Medha Exam",
+      websiteUrl: emailSafeUrl(websiteUrl || "https://medhaexam.site"),
+      adminNote: "",
+    };
+    const replaceTokens = (src: string, forHtml: boolean) =>
+      String(src || "").replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_m, k) => {
+        const key = String(k).trim();
+        const raw = vars[key] !== undefined && vars[key] !== null ? String(vars[key]).trim() : "";
+        const val = raw || (Object.prototype.hasOwnProperty.call(fallbacks, key) ? fallbacks[key] : "প্রযোজ্য নয়");
+        if (key === "websiteUrl") {
+          const safe = emailSafeUrl(val);
+          return forHtml ? emailEscapeHtml(safe) : safe;
+        }
+        return forHtml ? emailEscapeHtml(val) : val;
+      });
+
+    const replacedBody = replaceTokens(rawHtml, true);
+    const text = emailStripHtml(replacedBody);
+    if (/<html[\s>]/i.test(rawHtml)) {
+      return { html: replacedBody, text };
+    }
+    const safeName = emailEscapeHtml(websiteName || "Medha Exam");
+    const safeUrl = emailSafeUrl(websiteUrl || "https://medhaexam.site");
+    const html = `<!doctype html><html lang="bn"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width,initial-scale=1.0" /><title>${safeName}</title><link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet" /></head><body style="margin:0;padding:0;background-color:#f0fdf4;font-family:'Hind Siliguri','Noto Sans Bengali',Arial,sans-serif;color:#0f172a;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f0fdf4;padding:24px 12px;"><tr><td align="center"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;background-color:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #d1fae5;"><tr><td style="background:linear-gradient(135deg,#059669 0%,#0284c7 100%);padding:22px 28px;text-align:center;"><div style="font-size:22px;font-weight:700;color:#ffffff;">${safeName}</div><div style="font-size:12px;color:#e0f2fe;margin-top:4px;">সরকারি চাকরি ও বিসিএস প্রস্তুতি পোর্টাল</div></td></tr><tr><td style="padding:28px 28px 22px 28px;font-size:15px;line-height:1.7;color:#1e293b;">${replacedBody}</td></tr><tr><td style="background-color:#f8fafc;border-top:1px solid #e2e8f0;padding:18px 28px;text-align:center;font-size:12px;color:#64748b;line-height:1.6;"><div>এই ইমেইলটি স্বয়ংক্রিয়ভাবে <strong style="color:#0f172a;">${safeName}</strong> থেকে পাঠানো হয়েছে।</div><div style="margin-top:4px;"><a href="${safeUrl}" style="color:#0284c7;text-decoration:none;font-weight:600;">${emailEscapeHtml(safeUrl)}</a></div></td></tr></table></td></tr></table></body></html>`;
+    return { html, text };
+  }
+
+  function toFirestoreFields(obj: Record<string, any>): Record<string, any> {
+    const fields: Record<string, any> = {};
+    for (const [key, val] of Object.entries(obj)) {
+      if (val === undefined) continue;
+      if (val === null) {
+        fields[key] = { nullValue: null };
+      } else if (typeof val === "boolean") {
+        fields[key] = { booleanValue: val };
+      } else if (typeof val === "number" && Number.isFinite(val)) {
+        fields[key] = Number.isInteger(val) ? { integerValue: String(val) } : { doubleValue: val };
+      } else if (typeof val === "string") {
+        fields[key] = { stringValue: val };
+      } else if (Array.isArray(val)) {
+        fields[key] = {
+          arrayValue: {
+            values: val.map((item) => ({ stringValue: String(item) })),
+          },
+        };
+      } else if (typeof val === "object") {
+        fields[key] = { mapValue: { fields: toFirestoreFields(val) } };
+      }
+    }
+    return fields;
+  }
+
+  function fromFirestoreFields(fields?: Record<string, any>): Record<string, any> {
+    const out: Record<string, any> = {};
+    if (!fields) return out;
+    for (const [key, v] of Object.entries(fields)) {
+      if (!v || typeof v !== "object") continue;
+      if ("stringValue" in v) out[key] = v.stringValue;
+      else if ("booleanValue" in v) out[key] = v.booleanValue;
+      else if ("integerValue" in v) out[key] = Number(v.integerValue);
+      else if ("doubleValue" in v) out[key] = Number(v.doubleValue);
+      else if ("mapValue" in v) out[key] = fromFirestoreFields(v.mapValue?.fields);
+      else if ("arrayValue" in v) {
+        out[key] = (v.arrayValue?.values || []).map((item: any) =>
+          item?.stringValue ?? item?.integerValue ?? item?.doubleValue ?? ""
+        );
+      }
+    }
+    return out;
+  }
+
+  async function firestoreRestGetDoc(pathSeg: string, idToken: string): Promise<Record<string, any> | null> {
+    const { projectId, databaseId } = getFirebasePublicConfig();
+    const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId)}/documents/${pathSeg}`;
+    const resp = await fetch(url, {
+      headers: { Authorization: `Bearer ${idToken}` },
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!resp.ok) return null;
+    const json: any = await resp.json();
+    return fromFirestoreFields(json.fields);
+  }
+
+  async function firestoreRestSetDoc(
+    pathSeg: string,
+    data: Record<string, any>,
+    idToken: string
+  ): Promise<boolean> {
+    const { projectId, databaseId } = getFirebasePublicConfig();
+    const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId)}/documents/${pathSeg}`;
+    const resp = await fetch(url, {
+      method: "PATCH",
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ fields: toFirestoreFields(data) }),
+      signal: AbortSignal.timeout(5000),
+    });
+    return resp.ok;
+  }
+
+  async function loadServerEmailConfig(idToken: string) {
+    const cfgDoc = await firestoreRestGetDoc("siteSettings/emailConfig", idToken);
+    return {
+      enabled: cfgDoc?.enabled !== false,
+      senderName: String(cfgDoc?.senderName || process.env.RESEND_FROM_NAME || "Medha Exam").trim(),
+      senderEmail: String(cfgDoc?.senderEmail || process.env.RESEND_FROM_EMAIL || "noreply@medhaexam.site").trim(),
+      replyToEmail: String(cfgDoc?.replyToEmail || process.env.RESEND_REPLY_TO || "").trim(),
+      websiteName: String(cfgDoc?.websiteName || "Medha Exam").trim(),
+      websiteUrl: emailSafeUrl(String(cfgDoc?.websiteUrl || "https://medhaexam.site")),
+    };
+  }
+
+  async function sendViaResendApi(params: {
+    from: string;
+    to: string;
+    replyTo?: string;
+    subject: string;
+    html: string;
+    text: string;
+  }): Promise<{ ok: boolean; id?: string; error?: string; notConfigured?: boolean }> {
+    const apiKey = process.env.RESEND_API_KEY || "";
+    if (!apiKey.trim()) {
+      return {
+        ok: false,
+        notConfigured: true,
+        error: "RESEND_API_KEY কনফিগার করা হয়নি। Firebase Secret Manager অথবা সার্ভার Environment-এ RESEND_API_KEY সেট করুন।",
+      };
+    }
+
+    const payload: Record<string, any> = {
+      from: params.from,
+      to: [params.to],
+      subject: params.subject,
+      html: params.html,
+      text: params.text,
+    };
+    if (params.replyTo && isValidEmailFormat(params.replyTo)) {
+      payload.reply_to = params.replyTo;
+    }
+
+    const resp = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey.trim()}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(10000),
+    });
+
+    const data: any = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      return {
+        ok: false,
+        error: String(data?.message || data?.name || `Resend API error (${resp.status})`).slice(0, 500),
+      };
+    }
+    return { ok: true, id: String(data?.id || "") };
+  }
+
+  // 1. Check Email Provider Status (Never leaks API key)
+  app.get("/api/email/status", async (req, res) => {
+    const adminUser = await verifyAdminForEmailApi(req.headers.authorization);
+    if (!adminUser) {
+      return res.status(403).json({ configured: false, message: "অননুমোদিত অ্যাক্সেস।" });
+    }
+    const configured = Boolean((process.env.RESEND_API_KEY || "").trim());
+    const fromEmail = String(process.env.RESEND_FROM_EMAIL || "noreply@medhaexam.site").trim();
+    return res.json({
+      configured,
+      provider: "Resend",
+      fromEmail,
+      cloudFunctionsRecommended: true,
+      message: configured
+        ? "Resend API Key সার্ভারে কনফিগার করা আছে। Test Email পাঠিয়ে যাচাই করতে পারেন।"
+        : "RESEND_API_KEY এখনো সেট করা হয়নি। Firebase Secret Manager অথবা সার্ভার Environment-এ API Key সেট করুন এবং Verified Domain যুক্ত করুন।",
+    });
+  });
+
+  // 2. Send Admin Test Email
+  app.post("/api/email/send-test", async (req, res) => {
+    const adminUser = await verifyAdminForEmailApi(req.headers.authorization);
+    if (!adminUser) {
+      return res.status(403).json({ success: false, message: "শুধুমাত্র ভেরিফায়েড অ্যাডমিন টেস্ট ইমেইল পাঠাতে পারবেন।" });
+    }
+
+    const toEmail = String(req.body?.toEmail || "").trim();
+    const template = req.body?.template || {};
+    const sampleVariables = (req.body?.sampleVariables || {}) as Record<string, string>;
+
+    if (!isValidEmailFormat(toEmail)) {
+      return res.status(400).json({ success: false, message: "সঠিক টেস্ট ইমেইল ঠিকানা প্রদান করুন।" });
+    }
+    if (!template?.subject || !template?.bodyHtml) {
+      return res.status(400).json({ success: false, message: "ইমেইল Subject এবং Body উভয়ই আবশ্যক।" });
+    }
+
+    const config = await loadServerEmailConfig(adminUser.idToken);
+    const mergedVars: Record<string, string> = {
+      websiteName: config.websiteName,
+      websiteUrl: config.websiteUrl,
+      ...sampleVariables,
+      userEmail: toEmail,
+    };
+
+    const renderedSubject = String(template.subject || "").replace(
+      /\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g,
+      (_m, k) => String(mergedVars[k] || "প্রযোজ্য নয়")
+    );
+    const { html, text } = buildServerEmailHtml(
+      String(template.bodyHtml || ""),
+      mergedVars,
+      config.websiteName,
+      config.websiteUrl
+    );
+
+    const logId = `log_test_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`;
+    const nowIso = new Date().toISOString();
+
+    const result = await sendViaResendApi({
+      from: `${config.senderName} <${config.senderEmail}>`,
+      to: toEmail,
+      replyTo: config.replyToEmail,
+      subject: `[TEST] ${renderedSubject}`,
+      html,
+      text,
+    });
+
+    await firestoreRestSetDoc(
+      `emailLogs/${encodeURIComponent(logId)}`,
+      {
+        id: logId,
+        eventKey: String(template.eventKey || "test"),
+        idempotencyKey: `test__${logId}`,
+        userName: String(mergedVars.userName || "Admin Preview"),
+        userEmail: toEmail,
+        subject: `[TEST] ${renderedSubject}`.slice(0, 300),
+        emailType: `${String(template.name || "Test Email")} (Test)`,
+        templateId: String(template.id || ""),
+        templateName: String(template.name || ""),
+        referenceType: "test",
+        referenceId: String(template.id || "preview"),
+        status: result.ok ? "sent" : "failed",
+        providerMessageId: result.id || "",
+        failureReason: result.error || "",
+        isManualResend: false,
+        triggeredBy: adminUser.email,
+        createdAt: nowIso,
+        sentAt: result.ok ? nowIso : "",
+      },
+      adminUser.idToken
+    );
+
+    if (!result.ok) {
+      return res.status(result.notConfigured ? 503 : 502).json({
+        success: false,
+        configured: !result.notConfigured,
+        logId,
+        message: result.error || "টেস্ট ইমেইল পাঠানো যায়নি।",
+      });
+    }
+
+    return res.json({
+      success: true,
+      configured: true,
+      logId,
+      messageId: result.id,
+      message: `${toEmail} ঠিকানায় টেস্ট ইমেইল সফলভাবে পাঠানো হয়েছে।`,
+    });
+  });
+
+  // 3. Trigger Automated Event Email with Strict Idempotency (Non-blocking for payments)
+  app.post("/api/email/send-event", async (req, res) => {
+    const adminUser = await verifyAdminForEmailApi(req.headers.authorization);
+    if (!adminUser) {
+      return res.status(403).json({ success: false, message: "অননুমোদিত অ্যাক্সেস।" });
+    }
+
+    const {
+      eventKey,
+      referenceType,
+      referenceId,
+      userId,
+      userName,
+      userEmail,
+      variables = {},
+      templateId,
+    } = req.body || {};
+
+    const cleanEventKey = String(eventKey || "").trim();
+    const cleanRefId = String(referenceId || "").trim();
+    const cleanEmail = String(userEmail || "").trim();
+
+    if (!cleanEventKey || !cleanRefId || !isValidEmailFormat(cleanEmail)) {
+      return res.status(400).json({ success: false, message: "সঠিক eventKey, referenceId এবং userEmail প্রয়োজন।" });
+    }
+
+    const idempotencyKey = `${cleanEventKey}__${cleanRefId}`.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 120);
+    const existingEvent = await firestoreRestGetDoc(`emailEvents/${encodeURIComponent(idempotencyKey)}`, adminUser.idToken);
+    if (existingEvent && (existingEvent.status === "sent" || existingEvent.status === "processing")) {
+      return res.json({
+        success: true,
+        duplicate: true,
+        message: "এই ইভেন্টের জন্য ইতিমধ্যে কনফার্মেশন ইমেইল পাঠানো হয়েছে (Duplicate prevented)।",
+      });
+    }
+
+    const config = await loadServerEmailConfig(adminUser.idToken);
+    if (!config.enabled) {
+      return res.json({
+        success: false,
+        message: "ইমেইল সিস্টেম সেটিংস থেকে সাময়িকভাবে বন্ধ রাখা হয়েছে।",
+      });
+    }
+
+    // Load template by templateId or conventional default id
+    let tplDoc: Record<string, any> | null = null;
+    if (templateId) {
+      tplDoc = await firestoreRestGetDoc(`emailTemplates/${encodeURIComponent(String(templateId))}`, adminUser.idToken);
+    }
+    if (!tplDoc) {
+      const defaultMap: Record<string, string> = {
+        payment_approved: "tpl_payment_approved",
+        payment_rejected: "tpl_payment_rejected",
+        course_purchase_confirmed: "tpl_course_purchase_confirmed",
+        premium_activated: "tpl_premium_activated",
+        important_announcement: "tpl_important_announcement",
+      };
+      const defaultId = defaultMap[cleanEventKey];
+      if (defaultId) {
+        tplDoc = await firestoreRestGetDoc(`emailTemplates/${defaultId}`, adminUser.idToken);
+      }
+    }
+
+    if (tplDoc && tplDoc.isActive === false) {
+      return res.json({
+        success: false,
+        message: "সংশ্লিষ্ট Email Template বর্তমানে Inactive অবস্থায় রয়েছে।",
+      });
+    }
+
+    const fallbackSubjectMap: Record<string, string> = {
+      payment_approved: "পেমেন্ট সফল হয়েছে — {{serviceName}} | {{websiteName}}",
+      payment_rejected: "পেমেন্ট যাচাইকরণ আপডেট — {{serviceName}} | {{websiteName}}",
+      course_purchase_confirmed: "কোর্স ভর্তি নিশ্চিত হয়েছে: {{serviceName}} | {{websiteName}}",
+      premium_activated: "আপনার প্রিমিয়াম মেম্বারশিপ সক্রিয় হয়েছে | {{websiteName}}",
+      important_announcement: "গুরুত্বপূর্ণ ঘোষণা — {{websiteName}}",
+    };
+
+    const subjectTpl = String(tplDoc?.subject || fallbackSubjectMap[cleanEventKey] || "Medha Exam আপডেট");
+    const bodyHtmlTpl = String(
+      tplDoc?.bodyHtml ||
+        `<h2 style="margin:0 0 12px 0;color:#059669;">প্রিয় {{userName}},</h2><p>{{serviceName}} সম্পর্কিত আপনার আপডেট নিশ্চিত করা হয়েছে।</p><p>পরিমাণ: {{amount}} | ট্রানজেকশন আইডি: {{transactionId}} | তারিখ: {{paymentDate}}</p>`
+    );
+
+    const mergedVars: Record<string, string> = {
+      websiteName: config.websiteName,
+      websiteUrl: config.websiteUrl,
+      ...variables,
+      userName: String(variables.userName || userName || "সম্মানিত শিক্ষার্থী"),
+      userEmail: cleanEmail,
+    };
+
+    const renderedSubject = subjectTpl.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_m, k) =>
+      String(mergedVars[k] || "প্রযোজ্য নয়")
+    );
+    const { html, text } = buildServerEmailHtml(bodyHtmlTpl, mergedVars, config.websiteName, config.websiteUrl);
+
+    const nowIso = new Date().toISOString();
+    const logId = `log_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`;
+
+    await firestoreRestSetDoc(
+      `emailEvents/${encodeURIComponent(idempotencyKey)}`,
+      {
+        id: idempotencyKey,
+        eventKey: cleanEventKey.slice(0, 80),
+        referenceType: String(referenceType || "payment_request").slice(0, 60),
+        referenceId: cleanRefId.slice(0, 160),
+        status: "processing",
+        attempts: Number(existingEvent?.attempts || 0) + 1,
+        createdAt: String(existingEvent?.createdAt || nowIso).slice(0, 64),
+        updatedAt: nowIso,
+      },
+      adminUser.idToken
+    );
+
+    const result = await sendViaResendApi({
+      from: `${config.senderName} <${config.senderEmail}>`,
+      to: cleanEmail,
+      replyTo: config.replyToEmail,
+      subject: renderedSubject,
+      html,
+      text,
+    });
+
+    const finishedIso = new Date().toISOString();
+    await Promise.all([
+      firestoreRestSetDoc(
+        `emailEvents/${encodeURIComponent(idempotencyKey)}`,
+        {
+          id: idempotencyKey,
+          eventKey: cleanEventKey.slice(0, 80),
+          referenceType: String(referenceType || "payment_request").slice(0, 60),
+          referenceId: cleanRefId.slice(0, 160),
+          status: result.ok ? "sent" : "failed",
+          providerMessageId: String(result.id || "").slice(0, 160),
+          lastError: String(result.error || "").slice(0, 1000),
+          attempts: Number(existingEvent?.attempts || 0) + 1,
+          createdAt: String(existingEvent?.createdAt || nowIso).slice(0, 64),
+          updatedAt: finishedIso,
+          sentAt: result.ok ? finishedIso : "",
+        },
+        adminUser.idToken
+      ),
+      firestoreRestSetDoc(
+        `emailLogs/${encodeURIComponent(logId)}`,
+        {
+          id: logId,
+          eventKey: cleanEventKey.slice(0, 80),
+          idempotencyKey,
+          userId: String(userId || "").slice(0, 128),
+          userName: String(userName || "সম্মানিত শিক্ষার্থী").slice(0, 160),
+          userEmail: cleanEmail.slice(0, 254),
+          subject: renderedSubject.slice(0, 300),
+          emailType: String(tplDoc?.name || cleanEventKey).slice(0, 160),
+          templateId: String(tplDoc?.id || "").slice(0, 128),
+          templateName: String(tplDoc?.name || "").slice(0, 160),
+          referenceType: String(referenceType || "payment_request").slice(0, 60),
+          referenceId: cleanRefId.slice(0, 160),
+          status: result.ok ? "sent" : "failed",
+          providerMessageId: String(result.id || "").slice(0, 160),
+          failureReason: String(result.error || "").slice(0, 1000),
+          isManualResend: false,
+          renderedHtml: html.slice(0, 60000),
+          variablesSnapshot: mergedVars,
+          triggeredBy: adminUser.email.slice(0, 160),
+          createdAt: nowIso,
+          sentAt: result.ok ? finishedIso : "",
+        },
+        adminUser.idToken
+      ),
+    ]);
+
+    return res.status(result.ok ? 200 : result.notConfigured ? 503 : 502).json({
+      success: result.ok,
+      configured: !result.notConfigured,
+      logId,
+      messageId: result.id,
+      message: result.ok
+        ? "ইমেইল সফলভাবে পাঠানো হয়েছে।"
+        : result.error || "ইমেইল পাঠাতে সমস্যা হয়েছে।",
+    });
+  });
+
+  // 4. Manual Resend of Failed Email (Recorded as a separate manual_resend event)
+  app.post("/api/email/resend", async (req, res) => {
+    const adminUser = await verifyAdminForEmailApi(req.headers.authorization);
+    if (!adminUser) {
+      return res.status(403).json({ success: false, message: "শুধুমাত্র ভেরিফায়েড অ্যাডমিন ইমেইল পুনরায় পাঠাতে পারবেন।" });
+    }
+
+    const originalLogId = String(req.body?.logId || "").trim();
+    if (!originalLogId) {
+      return res.status(400).json({ success: false, message: "Email Log ID প্রয়োজন।" });
+    }
+
+    const original = await firestoreRestGetDoc(
+      `emailLogs/${encodeURIComponent(originalLogId)}`,
+      adminUser.idToken
+    );
+    if (!original) {
+      return res.status(404).json({ success: false, message: "সংশ্লিষ্ট Email Log খুঁজে পাওয়া যায়নি।" });
+    }
+
+    const toEmail = String(original.userEmail || "").trim();
+    if (!isValidEmailFormat(toEmail)) {
+      return res.status(400).json({ success: false, message: "লগে বৈধ ইমেইল ঠিকানা নেই।" });
+    }
+
+    const config = await loadServerEmailConfig(adminUser.idToken);
+    const html = String(original.renderedHtml || "");
+    const subject = String(original.subject || "Medha Exam আপডেট");
+    const text = emailStripHtml(html);
+
+    const newLogId = `log_resend_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`;
+    const resendKey = `manual_resend__${originalLogId}__${Date.now()}`.slice(0, 120);
+    const nowIso = new Date().toISOString();
+
+    const result = await sendViaResendApi({
+      from: `${config.senderName} <${config.senderEmail}>`,
+      to: toEmail,
+      replyTo: config.replyToEmail,
+      subject,
+      html: html || `<p>${emailEscapeHtml(subject)}</p>`,
+      text: text || subject,
+    });
+
+    await firestoreRestSetDoc(
+      `emailLogs/${encodeURIComponent(newLogId)}`,
+      {
+        id: newLogId,
+        eventKey: String(original.eventKey || "custom"),
+        idempotencyKey: resendKey,
+        userId: String(original.userId || ""),
+        userName: String(original.userName || "সম্মানিত শিক্ষার্থী"),
+        userEmail: toEmail,
+        subject: subject.slice(0, 300),
+        emailType: String(original.emailType || original.eventKey || "Manual Resend"),
+        templateId: String(original.templateId || ""),
+        templateName: String(original.templateName || ""),
+        referenceType: "manual_resend",
+        referenceId: String(original.referenceId || originalLogId),
+        status: result.ok ? "sent" : "failed",
+        providerMessageId: result.id || "",
+        failureReason: result.error || "",
+        isManualResend: true,
+        originalLogId,
+        renderedHtml: html.slice(0, 60000),
+        triggeredBy: adminUser.email,
+        createdAt: nowIso,
+        sentAt: result.ok ? nowIso : "",
+      },
+      adminUser.idToken
+    );
+
+    return res.status(result.ok ? 200 : result.notConfigured ? 503 : 502).json({
+      success: result.ok,
+      configured: !result.notConfigured,
+      logId: newLogId,
+      messageId: result.id,
+      message: result.ok
+        ? "ইমেইলটি পুনরায় সফলভাবে পাঠানো হয়েছে।"
+        : result.error || "ইমেইল পুনরায় পাঠাতে সমস্যা হয়েছে।",
+    });
+  });
+
+  // 5. Manual Single or Bulk Personalized Email Sending (Admin-only, max 100 per batch)
+  app.post("/api/email/send-manual", async (req, res) => {
+    const adminUser = await verifyAdminForEmailApi(req.headers.authorization);
+    if (!adminUser) {
+      return res.status(403).json({
+        success: false,
+        message: "শুধুমাত্র ভেরিফায়েড অ্যাডমিন ম্যানুয়াল বা Bulk ইমেইল পাঠাতে পারবেন।",
+      });
+    }
+
+    const rawRecipients = Array.isArray(req.body?.recipients) ? req.body.recipients : [];
+    const subjectTpl = String(req.body?.subject || "").trim().slice(0, 300);
+    const bodyHtmlTpl = String(req.body?.bodyHtml || "").trim().slice(0, 100000);
+    const templateId = String(req.body?.templateId || "").trim().slice(0, 128);
+    const templateName = String(req.body?.templateName || "").trim().slice(0, 160);
+    const eventKey = String(req.body?.eventKey || "custom").trim().slice(0, 80);
+    const customVarsRaw =
+      req.body?.customVariables && typeof req.body.customVariables === "object"
+        ? (req.body.customVariables as Record<string, any>)
+        : {};
+
+    if (!subjectTpl || !bodyHtmlTpl) {
+      return res.status(400).json({
+        success: false,
+        message: "ইমেইল Subject এবং Body উভয়ই আবশ্যক।",
+      });
+    }
+    if (rawRecipients.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "অন্তত একজন প্রাপকের ইমেইল ঠিকানা নির্বাচন বা প্রদান করুন।",
+      });
+    }
+
+    // Deduplicate and validate recipients
+    const validRecipients: Array<{ email: string; name: string; userId: string }> = [];
+    const seen = new Set<string>();
+    let invalidCount = 0;
+
+    for (const item of rawRecipients) {
+      const email = String(typeof item === "string" ? item : item?.email || "")
+        .trim()
+        .toLowerCase();
+      if (!isValidEmailFormat(email)) {
+        invalidCount += 1;
+        continue;
+      }
+      if (seen.has(email)) continue;
+      seen.add(email);
+      validRecipients.push({
+        email,
+        name: String((typeof item === "object" ? item?.name : "") || "সম্মানিত শিক্ষার্থী")
+          .trim()
+          .slice(0, 160),
+        userId: String((typeof item === "object" ? item?.userId : "") || "")
+          .trim()
+          .slice(0, 128),
+      });
+    }
+
+    if (validRecipients.length === 0) {
+      return res.status(400).json({
+        success: false,
+        total: 0,
+        sentCount: 0,
+        failedCount: 0,
+        invalidCount,
+        results: [],
+        message: "কোনো বৈধ ইমেইল ঠিকানা পাওয়া যায়নি।",
+      });
+    }
+
+    const MAX_BULK_RECIPIENTS = 100;
+    if (validRecipients.length > MAX_BULK_RECIPIENTS) {
+      return res.status(400).json({
+        success: false,
+        total: validRecipients.length,
+        sentCount: 0,
+        failedCount: 0,
+        invalidCount,
+        results: [],
+        message: `এক ব্যাচে সর্বোচ্চ ${MAX_BULK_RECIPIENTS} জনকে ইমেইল পাঠানো যাবে (Resend Free সীমা: দিনে ১০০টি)।`,
+      });
+    }
+
+    // Check API key upfront so we never fabricate sends or flood failed logs
+    if (!(process.env.RESEND_API_KEY || "").trim()) {
+      return res.status(503).json({
+        success: false,
+        configured: false,
+        total: validRecipients.length,
+        sentCount: 0,
+        failedCount: validRecipients.length,
+        invalidCount,
+        results: [],
+        message:
+          "RESEND_API_KEY কনফিগার করা হয়নি। Firebase Secret Manager অথবা সার্ভার Environment-এ API Key সেট করুন এবং ডোমেইন ভেরিফাই করুন।",
+      });
+    }
+
+    const config = await loadServerEmailConfig(adminUser.idToken);
+    const baseVars: Record<string, string> = {};
+    for (const [k, v] of Object.entries(customVarsRaw)) {
+      if (v !== undefined && v !== null) {
+        baseVars[k] = String(v).slice(0, 500);
+      }
+    }
+
+    const isBulk = validRecipients.length > 1;
+    const referenceType = isBulk ? "bulk_email" : "manual_compose";
+    const batchId = `${isBulk ? "bulk" : "manual"}_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`;
+    const emailTypeLabel = templateName
+      ? `${templateName}${isBulk ? " (Bulk)" : " (Manual)"}`
+      : isBulk
+        ? "Bulk Email"
+        : "Manual Email";
+
+    const results: Array<{
+      email: string;
+      name: string;
+      success: boolean;
+      messageId?: string;
+      error?: string;
+      logId?: string;
+    }> = [];
+
+    // Send individually with controlled concurrency (5 at a time) so recipients NEVER see each other
+    const CHUNK_SIZE = 5;
+    for (let i = 0; i < validRecipients.length; i += CHUNK_SIZE) {
+      const chunk = validRecipients.slice(i, i + CHUNK_SIZE);
+      const chunkResults = await Promise.all(
+        chunk.map(async (recipient, offset) => {
+          const idx = i + offset;
+          const nowIso = new Date().toISOString();
+          const mergedVars: Record<string, string> = {
+            websiteName: config.websiteName,
+            websiteUrl: config.websiteUrl,
+            ...baseVars,
+            userName: recipient.name || "সম্মানিত শিক্ষার্থী",
+            userEmail: recipient.email,
+          };
+
+          const renderedSubject = subjectTpl
+            .replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_m, k) =>
+              String(mergedVars[k] || (k === "adminNote" ? "" : "প্রযোজ্য নয়"))
+            )
+            .slice(0, 300);
+
+          const { html, text } = buildServerEmailHtml(
+            bodyHtmlTpl,
+            mergedVars,
+            config.websiteName,
+            config.websiteUrl
+          );
+
+          const sendRes = await sendViaResendApi({
+            from: `${config.senderName} <${config.senderEmail}>`,
+            to: recipient.email,
+            replyTo: config.replyToEmail,
+            subject: renderedSubject,
+            html,
+            text,
+          });
+
+          const logId = `log_m_${Date.now()}_${idx}_${crypto.randomBytes(2).toString("hex")}`;
+          const sentIso = sendRes.ok ? new Date().toISOString() : "";
+
+          await firestoreRestSetDoc(
+            `emailLogs/${encodeURIComponent(logId)}`,
+            {
+              id: logId,
+              eventKey,
+              idempotencyKey: `${referenceType}__${batchId}__${idx}`.slice(0, 120),
+              userId: recipient.userId,
+              userName: recipient.name,
+              userEmail: recipient.email.slice(0, 254),
+              subject: renderedSubject,
+              emailType: emailTypeLabel.slice(0, 160),
+              templateId,
+              templateName,
+              referenceType,
+              referenceId: batchId,
+              status: sendRes.ok ? "sent" : "failed",
+              providerMessageId: String(sendRes.id || "").slice(0, 160),
+              failureReason: String(sendRes.error || "").slice(0, 1000),
+              isManualResend: false,
+              renderedHtml: html.slice(0, 60000),
+              triggeredBy: adminUser.email.slice(0, 160),
+              createdAt: nowIso,
+              sentAt: sentIso,
+            },
+            adminUser.idToken
+          ).catch(() => false);
+
+          return {
+            email: recipient.email,
+            name: recipient.name,
+            success: sendRes.ok,
+            messageId: sendRes.id,
+            error: sendRes.error,
+            logId,
+          };
+        })
+      );
+      results.push(...chunkResults);
+    }
+
+    const sentCount = results.filter((r) => r.success).length;
+    const failedCount = results.filter((r) => !r.success).length;
+    const allOk = failedCount === 0 && sentCount > 0;
+
+    return res.status(sentCount > 0 ? 200 : 502).json({
+      success: sentCount > 0,
+      configured: true,
+      batchId,
+      total: validRecipients.length,
+      sentCount,
+      failedCount,
+      invalidCount,
+      results,
+      message: allOk
+        ? `${sentCount} জন প্রাপকের কাছে ইমেইল সফলভাবে পাঠানো হয়েছে।`
+        : sentCount > 0
+          ? `${sentCount}টি সফল, ${failedCount}টি ব্যর্থ হয়েছে। ব্যর্থ ইমেইলগুলো Email Logs থেকে পুনরায় পাঠাতে পারবেন।`
+          : `কোনো ইমেইল পাঠানো যায়নি (${failedCount}টি ব্যর্থ)। Email Logs-এ কারণ দেখুন।`,
+    });
+  });
+
+  // ==========================================
   // GOOGLE SHEETS SECURE BACKEND INTEGRATION
   // ==========================================
 

@@ -161,12 +161,14 @@ service cloud.firestore {
         isOptionalBoundedString(data, 'updatedBy', 160);
     }
 
-    // 4. Site Settings (Upcoming exam countdown, notices, deletion registry, platformConfig)
-    // Publicly readable; ONLY verified Admin can create, edit, or delete
+    // 4. Site Settings (Upcoming exam countdown, notices, deletion registry, platformConfig, emailConfig)
+    // Publicly readable EXCEPT emailConfig (Admin-only); ONLY verified Admin can create, edit, or delete
     match /siteSettings/{settingId} {
-      allow read: if true;
+      allow read: if settingId != 'emailConfig' || isAdmin();
       allow create, update: if isAdmin() && (
         settingId != 'platformConfig' || isValidPlatformSettings(request.resource.data)
+      ) && (
+        settingId != 'emailConfig' || isValidEmailConfig(request.resource.data)
       );
       allow delete: if isAdmin();
     }
@@ -464,6 +466,161 @@ service cloud.firestore {
         request.resource.data.finalScore <= resource.data.totalQuestions * request.resource.data.marksPerQuestion
       );
       allow delete: if isAdmin();
+    }
+
+    // 16. Automated Email Notification System (Strictly Admin-only)
+    function isValidEmailDocId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 160 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailConfig(data) {
+      return data.keys().hasAll(['enabled', 'senderName', 'senderEmail']) &&
+        data.keys().hasOnly([
+          'enabled',
+          'senderName',
+          'senderEmail',
+          'replyToEmail',
+          'websiteName',
+          'websiteUrl',
+          'updatedAt',
+          'updatedBy'
+        ]) &&
+        data.enabled is bool &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 120 &&
+        data.senderEmail is string && data.senderEmail.size() >= 3 && data.senderEmail.size() <= 160 &&
+        isOptionalBoundedString(data, 'replyToEmail', 160) &&
+        isOptionalBoundedString(data, 'websiteName', 120) &&
+        isOptionalBoundedString(data, 'websiteUrl', 300) &&
+        isOptionalBoundedString(data, 'updatedAt', 64) &&
+        isOptionalBoundedString(data, 'updatedBy', 160);
+    }
+
+    function isValidEmailTemplate(data) {
+      return data.keys().hasAll(['id', 'name', 'eventKey', 'subject', 'bodyHtml', 'isActive']) &&
+        data.keys().hasOnly([
+          'id',
+          'name',
+          'eventKey',
+          'subject',
+          'bodyHtml',
+          'bodyText',
+          'description',
+          'isActive',
+          'isDefault',
+          'availableVariables',
+          'createdAt',
+          'updatedAt',
+          'updatedBy'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 160 &&
+        data.eventKey is string && data.eventKey.size() >= 1 && data.eventKey.size() <= 80 &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 300 &&
+        data.bodyHtml is string && data.bodyHtml.size() <= 100000 &&
+        data.isActive is bool &&
+        (!('isDefault' in data) || data.isDefault is bool) &&
+        (!('availableVariables' in data) || (data.availableVariables is list && data.availableVariables.size() <= 20)) &&
+        isOptionalBoundedString(data, 'bodyText', 50000) &&
+        isOptionalBoundedString(data, 'description', 500) &&
+        isOptionalBoundedString(data, 'createdAt', 64) &&
+        isOptionalBoundedString(data, 'updatedAt', 64) &&
+        isOptionalBoundedString(data, 'updatedBy', 160);
+    }
+
+    function isValidEmailLog(data) {
+      return data.keys().hasAll(['id', 'eventKey', 'idempotencyKey', 'userEmail', 'subject', 'status']) &&
+        data.keys().hasOnly([
+          'id',
+          'eventKey',
+          'idempotencyKey',
+          'userId',
+          'userName',
+          'userEmail',
+          'subject',
+          'emailType',
+          'templateId',
+          'templateName',
+          'referenceType',
+          'referenceId',
+          'status',
+          'providerMessageId',
+          'failureReason',
+          'isManualResend',
+          'originalLogId',
+          'renderedHtml',
+          'variablesSnapshot',
+          'triggeredBy',
+          'createdAt',
+          'sentAt'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
+        data.eventKey is string && data.eventKey.size() <= 80 &&
+        data.idempotencyKey is string && data.idempotencyKey.size() <= 160 &&
+        data.userEmail is string && data.userEmail.size() <= 254 &&
+        data.subject is string && data.subject.size() <= 300 &&
+        data.status in ['sent', 'failed', 'pending'] &&
+        (!('isManualResend' in data) || data.isManualResend is bool) &&
+        (!('variablesSnapshot' in data) || data.variablesSnapshot is map) &&
+        isOptionalBoundedString(data, 'userId', 128) &&
+        isOptionalBoundedString(data, 'userName', 160) &&
+        isOptionalBoundedString(data, 'emailType', 160) &&
+        isOptionalBoundedString(data, 'templateId', 128) &&
+        isOptionalBoundedString(data, 'templateName', 160) &&
+        isOptionalBoundedString(data, 'referenceType', 60) &&
+        isOptionalBoundedString(data, 'referenceId', 160) &&
+        isOptionalBoundedString(data, 'providerMessageId', 160) &&
+        isOptionalBoundedString(data, 'failureReason', 1000) &&
+        isOptionalBoundedString(data, 'originalLogId', 128) &&
+        isOptionalBoundedString(data, 'renderedHtml', 65000) &&
+        isOptionalBoundedString(data, 'triggeredBy', 160) &&
+        isOptionalBoundedString(data, 'createdAt', 64) &&
+        isOptionalBoundedString(data, 'sentAt', 64);
+    }
+
+    function isValidEmailEvent(data) {
+      return data.keys().hasAll(['id', 'eventKey', 'referenceId', 'status']) &&
+        data.keys().hasOnly([
+          'id',
+          'eventKey',
+          'referenceType',
+          'referenceId',
+          'status',
+          'providerMessageId',
+          'lastError',
+          'attempts',
+          'createdAt',
+          'updatedAt',
+          'sentAt'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 160 &&
+        data.eventKey is string && data.eventKey.size() <= 80 &&
+        data.referenceId is string && data.referenceId.size() <= 160 &&
+        data.status in ['processing', 'sent', 'failed'] &&
+        (!('attempts' in data) || data.attempts is number) &&
+        isOptionalBoundedString(data, 'referenceType', 60) &&
+        isOptionalBoundedString(data, 'providerMessageId', 160) &&
+        isOptionalBoundedString(data, 'lastError', 1000) &&
+        isOptionalBoundedString(data, 'createdAt', 64) &&
+        isOptionalBoundedString(data, 'updatedAt', 64) &&
+        isOptionalBoundedString(data, 'sentAt', 64);
+    }
+
+    match /emailTemplates/{templateId} {
+      allow get, list: if isAdmin();
+      allow create, update: if isAdmin() && isValidEmailDocId(templateId) && isValidEmailTemplate(request.resource.data);
+      allow delete: if isAdmin() && isValidEmailDocId(templateId);
+    }
+
+    match /emailLogs/{logId} {
+      allow get, list: if isAdmin();
+      allow create, update: if isAdmin() && isValidEmailDocId(logId) && isValidEmailLog(request.resource.data);
+      allow delete: if isAdmin() && isValidEmailDocId(logId);
+    }
+
+    match /emailEvents/{eventId} {
+      allow get, list: if isAdmin();
+      allow create, update: if isAdmin() && isValidEmailDocId(eventId) && isValidEmailEvent(request.resource.data);
+      allow delete: if isAdmin() && isValidEmailDocId(eventId);
     }
 
     // Default Catch-All: Block any unspecified paths

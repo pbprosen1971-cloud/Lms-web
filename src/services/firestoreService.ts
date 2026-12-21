@@ -2183,6 +2183,9 @@ export async function saveResultToFirestore(result: ExamResult): Promise<void> {
     studentId: result.studentId || result.userId || 'guest',
     studentName: result.studentName || 'ইউজার',
     studentEmail: result.studentEmail || '',
+    studentAvatar: /^https?:\/\//i.test(String(result.studentAvatar || result.studentPhotoURL || '').trim())
+      ? String(result.studentAvatar || result.studentPhotoURL || '').trim().slice(0, 1000)
+      : '',
     examId: result.examId,
     examTitle: result.examTitle,
     subject: result.subject || '',

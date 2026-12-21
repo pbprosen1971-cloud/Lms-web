@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Trophy,
   Award,
@@ -24,10 +24,76 @@ import {
   Crown,
   Target,
   ArrowUp,
+  User,
 } from 'lucide-react';
+import { doc, getDoc } from 'firebase/firestore';
+import { db } from '../lib/firebase';
 import { Exam, ExamResult, MeritLeaderboardEntry, UserProfile } from '../types';
-import { calculateLeaderboard, getDhakaMonthYear } from '../services/leaderboardService';
+import {
+  calculateLeaderboard,
+  getDhakaMonthYear,
+  sanitizeAvatarUrl,
+} from '../services/leaderboardService';
 import { toBengaliDigits } from '../lib/dateUtils';
+
+// Module-level cache prevents repeat Firestore reads for the same user profile photo
+const leaderboardAvatarCache = new Map<string, string>();
+const inFlightAvatarRequests = new Set<string>();
+
+function getInitialChar(name?: string): string {
+  const cleaned = (name || '').trim();
+  if (!cleaned) return '';
+  const chars = Array.from(cleaned);
+  return chars[0] ? chars[0].toUpperCase() : '';
+}
+
+interface LeaderboardAvatarProps {
+  src?: string;
+  name: string;
+  className: string;
+  fallbackClassName: string;
+  iconClassName: string;
+}
+
+function LeaderboardAvatar({
+  src,
+  name,
+  className,
+  fallbackClassName,
+  iconClassName,
+}: LeaderboardAvatarProps) {
+  const validSrc = sanitizeAvatarUrl(src);
+  const [failedSrc, setFailedSrc] = useState<string>('');
+  const showImage = Boolean(validSrc && failedSrc !== validSrc);
+  const initial = getInitialChar(name);
+
+  if (showImage) {
+    return (
+      <img
+        src={validSrc}
+        alt={name}
+        referrerPolicy="no-referrer"
+        loading="lazy"
+        onError={() => setFailedSrc(validSrc)}
+        className={className}
+      />
+    );
+  }
+
+  return (
+    <div
+      role="img"
+      aria-label={name}
+      className={`${className} ${fallbackClassName} flex items-center justify-center font-black select-none`}
+    >
+      {initial ? (
+        <span className="leading-none">{initial}</span>
+      ) : (
+        <User className={iconClassName} />
+      )}
+    </div>
+  );
+}
 
 interface LeaderboardProps {
   results?: ExamResult[];
@@ -55,6 +121,13 @@ export default function Leaderboard({
   const [activeTab, setActiveTab] = useState<'overall' | 'monthly'>(initialTab);
   const [selectedMonthKey, setSelectedMonthKey] = useState<string | undefined>(undefined);
   const [showRuleInfo, setShowRuleInfo] = useState(false);
+  const [fetchedAvatars, setFetchedAvatars] = useState<Record<string, string>>(() => {
+    const initial: Record<string, string> = {};
+    leaderboardAvatarCache.forEach((val, key) => {
+      if (val) initial[key] = val;
+    });
+    return initial;
+  });
 
   // Compute leaderboard with First Attempt & Live Exam only rules
   const leaderboardData = useMemo(() => {
@@ -65,8 +138,76 @@ export default function Leaderboard({
       selectedMonthKey,
       currentUser,
       limit,
+      userAvatarsMap: fetchedAvatars,
     });
-  }, [results, exams, activeTab, selectedMonthKey, currentUser, limit]);
+  }, [results, exams, activeTab, selectedMonthKey, currentUser, limit, fetchedAvatars]);
+
+  const currentUserId = currentUser?.id || currentUser?.uid || '';
+
+  // One-time cached Firestore fetch for real profile photos of displayed leaderboard entries
+  useEffect(() => {
+    const targetIds = leaderboardData.entries
+      .map((entry) => entry.studentId)
+      .filter((id) => {
+        if (!id) return false;
+        if (id.startsWith('preset-')) return false;
+        if (id === 'guest' || id === 'unknown' || id.includes('@')) return false;
+        if (currentUserId && id === currentUserId) return false;
+        if (leaderboardAvatarCache.has(id) || inFlightAvatarRequests.has(id)) return false;
+        return true;
+      });
+
+    if (targetIds.length === 0) return;
+
+    let cancelled = false;
+    const uniqueIds: string[] = Array.from(new Set<string>(targetIds));
+    uniqueIds.forEach((id) => inFlightAvatarRequests.add(id));
+
+    Promise.all(
+      uniqueIds.map(async (uid) => {
+        try {
+          const snap = await getDoc(doc(db, 'users', uid));
+          if (snap.exists()) {
+            const data = snap.data();
+            const photoUrl = sanitizeAvatarUrl(
+              typeof data.avatar === 'string' && data.avatar.trim()
+                ? data.avatar
+                : typeof data.photoURL === 'string'
+                ? data.photoURL
+                : ''
+            );
+            leaderboardAvatarCache.set(uid, photoUrl);
+            return { uid, photoUrl };
+          }
+          leaderboardAvatarCache.set(uid, '');
+          return { uid, photoUrl: '' };
+        } catch (err) {
+          console.warn('Leaderboard avatar fetch skipped for user:', uid, err);
+          leaderboardAvatarCache.set(uid, '');
+          return { uid, photoUrl: '' };
+        } finally {
+          inFlightAvatarRequests.delete(uid);
+        }
+      })
+    ).then((resolved) => {
+      if (cancelled) return;
+      const updates: Record<string, string> = {};
+      let hasUpdates = false;
+      resolved.forEach(({ uid, photoUrl }) => {
+        if (photoUrl) {
+          updates[uid] = photoUrl;
+          hasUpdates = true;
+        }
+      });
+      if (hasUpdates) {
+        setFetchedAvatars((prev) => ({ ...prev, ...updates }));
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [leaderboardData.entries, currentUserId]);
 
   const {
     entries,
@@ -233,14 +374,12 @@ export default function Leaderboard({
                   <div className="flex flex-col items-center text-center">
                     {/* Avatar + Badge */}
                     <div className="relative mb-2">
-                      <img
+                      <LeaderboardAvatar
                         src={second.avatar}
-                        alt={second.name}
-                        referrerPolicy="no-referrer"
-                        onError={(e) => {
-                          (e.target as HTMLElement).style.display = 'none';
-                        }}
+                        name={second.name}
                         className="w-14 h-14 sm:w-18 sm:h-18 rounded-full object-cover ring-4 ring-cyan-400 shadow-[0_0_20px_rgba(34,211,238,0.45)] bg-slate-800"
+                        fallbackClassName="bg-cyan-950 text-cyan-200 text-lg sm:text-2xl"
+                        iconClassName="w-6 h-6 sm:w-8 sm:h-8 text-cyan-300"
                       />
                       <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-cyan-500 text-white text-[11px] font-black shadow-md border-2 border-[#141a2e] flex items-center justify-center">
                         ২
@@ -293,14 +432,12 @@ export default function Leaderboard({
 
                     {/* Avatar + Badge */}
                     <div className="relative mb-2">
-                      <img
+                      <LeaderboardAvatar
                         src={first.avatar}
-                        alt={first.name}
-                        referrerPolicy="no-referrer"
-                        onError={(e) => {
-                          (e.target as HTMLElement).style.display = 'none';
-                        }}
+                        name={first.name}
                         className="w-18 h-18 sm:w-24 sm:h-24 rounded-full object-cover ring-4 ring-amber-400 shadow-[0_0_30px_rgba(251,191,36,0.6)] bg-slate-800"
+                        fallbackClassName="bg-amber-950 text-amber-200 text-xl sm:text-3xl"
+                        iconClassName="w-8 h-8 sm:w-10 sm:h-10 text-amber-300"
                       />
                       <div className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 text-xs font-black shadow-lg border-2 border-[#141a2e] flex items-center justify-center">
                         ১
@@ -348,14 +485,12 @@ export default function Leaderboard({
                   <div className="flex flex-col items-center text-center">
                     {/* Avatar + Badge */}
                     <div className="relative mb-2">
-                      <img
+                      <LeaderboardAvatar
                         src={third.avatar}
-                        alt={third.name}
-                        referrerPolicy="no-referrer"
-                        onError={(e) => {
-                          (e.target as HTMLElement).style.display = 'none';
-                        }}
+                        name={third.name}
                         className="w-14 h-14 sm:w-18 sm:h-18 rounded-full object-cover ring-4 ring-emerald-400 shadow-[0_0_20px_rgba(52,211,153,0.45)] bg-slate-800"
+                        fallbackClassName="bg-emerald-950 text-emerald-200 text-lg sm:text-2xl"
+                        iconClassName="w-6 h-6 sm:w-8 sm:h-8 text-emerald-300"
                       />
                       <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-emerald-500 text-white text-[11px] font-black shadow-md border-2 border-[#141a2e] flex items-center justify-center">
                         ৩
@@ -422,18 +557,20 @@ export default function Leaderboard({
 
                       {/* Avatar */}
                       <div className="relative shrink-0">
-                        <img
+                        <LeaderboardAvatar
                           src={student.avatar}
-                          alt={student.name}
-                          referrerPolicy="no-referrer"
-                          onError={(e) => {
-                            (e.target as HTMLElement).style.display = 'none';
-                          }}
+                          name={student.name}
                           className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full object-cover border ${
                             student.isCurrentUser
                               ? 'border-emerald-500 ring-2 ring-emerald-500/30'
                               : 'border-slate-200 dark:border-slate-700'
                           }`}
+                          fallbackClassName={
+                            student.isCurrentUser
+                              ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/60 dark:text-emerald-200 text-sm'
+                              : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200 text-sm'
+                          }
+                          iconClassName="w-4 h-4 sm:w-5 sm:h-5 opacity-80"
                         />
                       </div>
 

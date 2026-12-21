@@ -722,7 +722,7 @@ export default function JobExamBatchView({
             }}
             className="px-5 py-2.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-sm font-bold cursor-pointer"
           >
-            সকল কোর্সে ফিরুন
+            Back
           </button>
         </div>
       );
@@ -748,7 +748,7 @@ export default function JobExamBatchView({
             className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs sm:text-sm font-bold transition-colors cursor-pointer"
           >
             <ArrowLeft className="h-4 w-4" />
-            <span>সকল Job Exam Batch</span>
+            <span>Back</span>
           </button>
 
           <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold">

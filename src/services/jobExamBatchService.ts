@@ -35,6 +35,21 @@ import {
   sanitizeText,
   mapCorrectAnswer,
 } from './csvQuestionService';
+import { triggerAutomatedEmailEvent } from './emailService';
+
+function formatCourseEmailDateBn(iso: string): string {
+  try {
+    return new Intl.DateTimeFormat('bn-BD', {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date(iso));
+  } catch {
+    return iso;
+  }
+}
 
 // ==========================================
 // 1. CANONICAL HOMEPAGE SUBJECT SYNC
@@ -1568,6 +1583,28 @@ export async function approveJobExamPurchase(
   batch.set(enrollRef, enrollment, { merge: true });
 
   await batch.commit();
+
+  // Non-blocking course purchase confirmation email (only on transition to approved)
+  const resolvedNote = adminNote !== undefined ? adminNote.trim() : (purchase.adminNote || '');
+  void triggerAutomatedEmailEvent({
+    eventKey: 'course_purchase_confirmed',
+    referenceType: 'job_exam_purchase',
+    referenceId: purchase.id,
+    userId: purchase.userId,
+    userName: purchase.userName || 'সম্মানিত শিক্ষার্থী',
+    userEmail: purchase.userEmail || '',
+    variables: {
+      userName: purchase.userName || 'সম্মানিত শিক্ষার্থী',
+      userEmail: purchase.userEmail || '',
+      serviceName: purchase.courseTitle || 'Job Exam কোর্স',
+      amount: `৳ ${purchase.amount}`,
+      transactionId: purchase.transactionId || '',
+      paymentDate: formatCourseEmailDateBn(nowIso),
+      adminNote: resolvedNote,
+    },
+  }).catch((err) => {
+    console.warn('Non-blocking course_purchase_confirmed email trigger skipped:', err?.message || err);
+  });
 }
 
 export async function rejectJobExamPurchase(
@@ -1576,12 +1613,34 @@ export async function rejectJobExamPurchase(
   adminNote?: string
 ): Promise<void> {
   const nowIso = new Date().toISOString();
+  const resolvedNote = adminNote !== undefined ? adminNote.trim() : (purchase.adminNote || '');
   await updateDoc(doc(db, 'jobExamPurchases', purchase.id), {
     status: 'rejected',
-    adminNote: adminNote !== undefined ? adminNote.trim() : (purchase.adminNote || ''),
+    adminNote: resolvedNote,
     rejectedAt: nowIso,
     rejectedBy: adminIdentity || 'Admin',
     updatedAt: nowIso,
+  });
+
+  // Non-blocking course purchase rejection email (only on transition to rejected)
+  void triggerAutomatedEmailEvent({
+    eventKey: 'payment_rejected',
+    referenceType: 'job_exam_purchase',
+    referenceId: purchase.id,
+    userId: purchase.userId,
+    userName: purchase.userName || 'সম্মানিত শিক্ষার্থী',
+    userEmail: purchase.userEmail || '',
+    variables: {
+      userName: purchase.userName || 'সম্মানিত শিক্ষার্থী',
+      userEmail: purchase.userEmail || '',
+      serviceName: purchase.courseTitle || 'Job Exam কোর্স',
+      amount: `৳ ${purchase.amount}`,
+      transactionId: purchase.transactionId || '',
+      paymentDate: formatCourseEmailDateBn(nowIso),
+      adminNote: resolvedNote,
+    },
+  }).catch((err) => {
+    console.warn('Non-blocking course payment_rejected email trigger skipped:', err?.message || err);
   });
 }
 

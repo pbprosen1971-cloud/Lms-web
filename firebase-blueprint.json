@@ -489,6 +489,90 @@
         "updatedBy": { "type": "string", "maxLength": 160 }
       },
       "required": ["maintenanceMode", "siteName", "defaultTheme"]
+    },
+    "emailTemplates": {
+      "title": "emailTemplates",
+      "description": "Admin-managed HTML/rich-text email notification templates with dynamic variables",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 160 },
+        "eventKey": { "type": "string", "maxLength": 80 },
+        "subject": { "type": "string", "maxLength": 300 },
+        "bodyHtml": { "type": "string", "maxLength": 100000 },
+        "bodyText": { "type": "string", "maxLength": 50000 },
+        "description": { "type": "string", "maxLength": 500 },
+        "isActive": { "type": "boolean" },
+        "isDefault": { "type": "boolean" },
+        "availableVariables": { "type": "array", "items": { "type": "string" } },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "updatedBy": { "type": "string", "maxLength": 160 }
+      },
+      "required": ["id", "name", "eventKey", "subject", "bodyHtml", "isActive"]
+    },
+    "emailLogs": {
+      "title": "emailLogs",
+      "description": "Audit logs of all automated, test, and manual resent emails (Admin-only)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "eventKey": { "type": "string", "maxLength": 80 },
+        "idempotencyKey": { "type": "string", "maxLength": 160 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 160 },
+        "userEmail": { "type": "string", "maxLength": 254 },
+        "subject": { "type": "string", "maxLength": 300 },
+        "emailType": { "type": "string", "maxLength": 160 },
+        "templateId": { "type": "string", "maxLength": 128 },
+        "templateName": { "type": "string", "maxLength": 160 },
+        "referenceType": { "type": "string", "maxLength": 60 },
+        "referenceId": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["sent", "failed", "pending"] },
+        "providerMessageId": { "type": "string", "maxLength": 160 },
+        "failureReason": { "type": "string", "maxLength": 1000 },
+        "isManualResend": { "type": "boolean" },
+        "originalLogId": { "type": "string", "maxLength": 128 },
+        "triggeredBy": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "sentAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "eventKey", "idempotencyKey", "userEmail", "subject", "status"]
+    },
+    "emailEvents": {
+      "title": "emailEvents",
+      "description": "Idempotency locks preventing duplicate automated emails per payment/course event (Admin/Server only)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 160 },
+        "eventKey": { "type": "string", "maxLength": 80 },
+        "referenceType": { "type": "string", "maxLength": 60 },
+        "referenceId": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["processing", "sent", "failed"] },
+        "providerMessageId": { "type": "string", "maxLength": 160 },
+        "lastError": { "type": "string", "maxLength": 1000 },
+        "attempts": { "type": "number" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "sentAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "eventKey", "referenceId", "status"]
+    },
+    "emailConfig": {
+      "title": "emailConfig",
+      "description": "Non-secret sender metadata for Resend automated email notifications (API key is kept strictly in Firebase Secret Manager)",
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "senderName": { "type": "string", "maxLength": 120 },
+        "senderEmail": { "type": "string", "maxLength": 160 },
+        "replyToEmail": { "type": "string", "maxLength": 160 },
+        "websiteName": { "type": "string", "maxLength": 120 },
+        "websiteUrl": { "type": "string", "maxLength": 300 },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "updatedBy": { "type": "string", "maxLength": 160 }
+      },
+      "required": ["enabled", "senderName", "senderEmail"]
     }
   },
   "firestore": {
@@ -551,6 +635,22 @@
     "/siteSettings/platformConfig": {
       "schema": "platformConfig",
       "description": "Global platform configuration editable and deletable strictly by verified Admin"
+    },
+    "/siteSettings/emailConfig": {
+      "schema": "emailConfig",
+      "description": "Admin-only non-secret sender configuration for automated emails"
+    },
+    "/emailTemplates/{templateId}": {
+      "schema": "emailTemplates",
+      "description": "Admin-only email notification templates with dynamic variables"
+    },
+    "/emailLogs/{logId}": {
+      "schema": "emailLogs",
+      "description": "Admin-only audit log of sent, failed, and pending emails"
+    },
+    "/emailEvents/{eventId}": {
+      "schema": "emailEvents",
+      "description": "Admin/server-only idempotency lock documents preventing duplicate automated emails"
     }
   }
 }
