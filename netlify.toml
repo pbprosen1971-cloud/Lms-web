@@ -9,6 +9,9 @@
 [functions."job-course-seo"]
   included_files = ["dist/index.html", "firebase-applet-config.json"]
 
+[functions."email-api"]
+  included_files = ["firebase-applet-config.json"]
+
 # ==========================================================
 # HTTP HEADERS & CANONICAL SIGNALS
 # ==========================================================
@@ -415,6 +418,12 @@
   from = "/api/cloudinary-sign"
   to = "/.netlify/functions/cloudinary-sign"
   status = 200
+
+[[redirects]]
+  from = "/api/email/*"
+  to = "/.netlify/functions/email-api/:splat"
+  status = 200
+  force = true
 
 [[redirects]]
   from = "/*"

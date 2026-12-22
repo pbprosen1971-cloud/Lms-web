@@ -230,8 +230,8 @@ export async function fetchEmailServerStatus(): Promise<EmailServerStatus> {
         configured: false,
         provider: 'Resend',
         fromEmail: '',
-        cloudFunctionsRecommended: true,
-        message: 'সার্ভার স্ট্যাটাস যাচাই করা যায়নি। Resend API Key এবং Firebase Cloud Functions কনফিগারেশন পরীক্ষা করুন।',
+        cloudFunctionsRecommended: false,
+        message: 'সার্ভার স্ট্যাটাস যাচাই করা যায়নি। Netlify Environment Variables (RESEND_API_KEY) ও Deploy অবস্থা পরীক্ষা করুন।',
       };
     }
     return (await res.json()) as EmailServerStatus;

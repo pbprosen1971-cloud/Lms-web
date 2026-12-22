@@ -472,7 +472,7 @@ export default function AdminEmailManagement({
             <span>Email Template Management</span>
           </h3>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-            Resend API ও Firebase Cloud Functions ভিত্তিক স্বয়ংক্রিয় পেমেন্ট কনফার্মেশন, টেমপ্লেট এডিটর ও ইমেইল লগ।
+            Resend API ও Netlify Functions ভিত্তিক স্বয়ংক্রিয় পেমেন্ট কনফার্মেশন, ম্যানুয়াল/Bulk ইমেইল ও ইমেইল লগ (Firebase Blaze প্ল্যান প্রয়োজন নেই)।
           </p>
         </div>
 
@@ -1257,7 +1257,7 @@ export default function AdminEmailManagement({
               <span>প্রেরক (Sender) কনফিগারেশন</span>
             </h4>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              নিরাপত্তার স্বার্থে <strong>Resend API Key</strong> কখনোই এই ফর্ম বা Frontend-এ রাখা হবে না। সেটি কেবল Firebase Secret Manager অথবা Server Environment-এ সংরক্ষণ করুন।
+              নিরাপত্তার স্বার্থে <strong>Resend API Key</strong> কখনোই এই ফর্ম বা Frontend-এ রাখা হবে না। সেটি কেবল Netlify Environment Variables অথবা Server Environment-এ সংরক্ষণ করুন।
             </p>
 
             <label className="flex items-center justify-between p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-800/60 cursor-pointer">
@@ -1358,7 +1358,7 @@ export default function AdminEmailManagement({
           <div className="lg:col-span-6 p-5 rounded-2xl bg-slate-900 text-slate-100 border border-slate-700 space-y-4">
             <h4 className="font-bold text-base flex items-center gap-2 text-emerald-400">
               <Terminal className="h-4 w-4" />
-              <span>Resend ও Firebase Cloud Functions সেটআপ নির্দেশিকা</span>
+              <span>Resend ও Netlify Functions সেটআপ নির্দেশিকা</span>
             </h4>
 
             <div className="space-y-3 text-xs leading-relaxed text-slate-300">
@@ -1372,26 +1372,26 @@ export default function AdminEmailManagement({
                 </p>
               </div>
 
-              <div className="p-3 rounded-xl bg-slate-800 border border-slate-700 space-y-1.5">
-                <div className="font-bold text-white">২. Firebase Secret Manager-এ API Key সেট করুন</div>
-                <pre className="p-2.5 rounded-lg bg-slate-950 text-emerald-300 font-mono text-[11px] overflow-x-auto">
-{`firebase use medha-exam
-firebase functions:secrets:set RESEND_API_KEY`}
-                </pre>
-              </div>
-
-              <div className="p-3 rounded-xl bg-slate-800 border border-slate-700 space-y-1.5">
-                <div className="font-bold text-white">৩. Cloud Functions Deploy করুন</div>
-                <pre className="p-2.5 rounded-lg bg-slate-950 text-sky-300 font-mono text-[11px] overflow-x-auto">
-{`cd functions && npm install && npm run build
-cd .. && firebase deploy --only functions,firestore:rules`}
-                </pre>
+              <div className="p-3 rounded-xl bg-slate-800 border border-slate-700 space-y-1">
+                <div className="font-bold text-white">২. Netlify Environment Variables সেট করুন</div>
+                <p>
+                  Netlify Dashboard → <strong>Site configuration → Environment variables</strong>-এ নিচের ভেরিয়েবলগুলো যোগ করুন (কখনো <code>VITE_</code> প্রিফিক্স দেবেন না):
+                  <br />
+                  <code>RESEND_API_KEY</code> (Secret/Functions scope), <code>RESEND_FROM_EMAIL</code>, <code>RESEND_FROM_NAME</code> এবং ঐচ্ছিক <code>RESEND_REPLY_TO</code>।
+                </p>
               </div>
 
               <div className="p-3 rounded-xl bg-slate-800 border border-slate-700 space-y-1">
-                <div className="font-bold text-white">৪. প্রিভিউ / সার্ভার Test Email চালু করতে</div>
+                <div className="font-bold text-white">৩. কোড Push ও Redeploy দিন</div>
                 <p>
-                  একই <code>RESEND_API_KEY</code> ও <code>RESEND_FROM_EMAIL</code> সার্ভার Environment / Secrets প্যানেলেও সেট করুন। এরপর <strong>এডিটর ও প্রিভিউ</strong> ট্যাব থেকে Test Email পাঠিয়ে যাচাই করুন।
+                  GitHub/Netlify রিপোজিটরিতে কোড পুশ করে <strong>Deploys → Trigger deploy → Clear cache and deploy site</strong> দিন। <code>netlify/functions/email-api.ts</code> স্বয়ংক্রিয়ভাবে চালু হবে — Firebase <strong>Blaze প্ল্যান প্রয়োজন নেই</strong>।
+                </p>
+              </div>
+
+              <div className="p-3 rounded-xl bg-slate-800 border border-slate-700 space-y-1">
+                <div className="font-bold text-white">৪. যাচাই ও টেস্টিং</div>
+                <p>
+                  Deploy শেষ হলে এই পেজটি রিলোড করুন — উপরে সবুজ <strong>Resend সংযুক্ত</strong> ব্যাজ দেখা যাবে। এরপর <strong>এডিটর ও প্রিভিউ</strong> থেকে Test Email পাঠিয়ে ইনবক্স যাচাই করুন।
                 </p>
               </div>
             </div>
