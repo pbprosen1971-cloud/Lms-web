@@ -628,13 +628,21 @@ async function startServer() {
   async function firestoreRestGetDoc(pathSeg: string, idToken: string): Promise<Record<string, any> | null> {
     const { projectId, databaseId } = getFirebasePublicConfig();
     const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId)}/documents/${pathSeg}`;
-    const resp = await fetch(url, {
-      headers: { Authorization: `Bearer ${idToken}` },
-      signal: AbortSignal.timeout(4000),
-    });
-    if (!resp.ok) return null;
-    const json: any = await resp.json();
-    return fromFirestoreFields(json.fields);
+    try {
+      const resp = await fetch(url, {
+        headers: { Authorization: `Bearer ${idToken}` },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!resp.ok) {
+        console.warn(`Firestore REST GET failed (${resp.status}) for ${pathSeg}`);
+        return null;
+      }
+      const json: any = await resp.json();
+      return fromFirestoreFields(json.fields);
+    } catch (err: any) {
+      console.warn(`Firestore REST GET error for ${pathSeg}:`, err?.message || err);
+      return null;
+    }
   }
 
   async function firestoreRestSetDoc(
@@ -802,6 +810,7 @@ async function startServer() {
         providerMessageId: result.id || "",
         failureReason: result.error || "",
         isManualResend: false,
+        renderedHtml: html.slice(0, 60000),
         triggeredBy: adminUser.email,
         createdAt: nowIso,
         sentAt: result.ok ? nowIso : "",
@@ -1022,10 +1031,29 @@ async function startServer() {
       return res.status(400).json({ success: false, message: "Email Log ID প্রয়োজন।" });
     }
 
-    const original = await firestoreRestGetDoc(
+    let original = await firestoreRestGetDoc(
       `emailLogs/${encodeURIComponent(originalLogId)}`,
       adminUser.idToken
     );
+    if (!original && req.body?.fallbackLog && typeof req.body.fallbackLog === "object") {
+      const fb = req.body.fallbackLog as Record<string, any>;
+      if (isValidEmailFormat(String(fb.userEmail || ""))) {
+        original = {
+          id: String(fb.id || originalLogId),
+          eventKey: String(fb.eventKey || "custom"),
+          userId: String(fb.userId || ""),
+          userName: String(fb.userName || "সম্মানিত শিক্ষার্থী"),
+          userEmail: String(fb.userEmail || "").trim(),
+          subject: String(fb.subject || "Medha Exam আপডেট"),
+          emailType: String(fb.emailType || fb.eventKey || "Manual Resend"),
+          templateId: String(fb.templateId || ""),
+          templateName: String(fb.templateName || ""),
+          referenceType: String(fb.referenceType || "manual_resend"),
+          referenceId: String(fb.referenceId || originalLogId),
+          renderedHtml: String(fb.renderedHtml || ""),
+        };
+      }
+    }
     if (!original) {
       return res.status(404).json({ success: false, message: "সংশ্লিষ্ট Email Log খুঁজে পাওয়া যায়নি।" });
     }

@@ -222,13 +222,21 @@ async function firestoreRestGetDoc(
 ): Promise<Record<string, any> | null> {
   const { projectId, databaseId } = getFirebasePublicConfig();
   const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId)}/documents/${pathSeg}`;
-  const resp = await fetch(url, {
-    headers: { Authorization: `Bearer ${idToken}` },
-    signal: AbortSignal.timeout(4000),
-  });
-  if (!resp.ok) return null;
-  const json: any = await resp.json();
-  return fromFirestoreFields(json.fields);
+  try {
+    const resp = await fetch(url, {
+      headers: { Authorization: `Bearer ${idToken}` },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!resp.ok) {
+      console.warn(`Firestore REST GET failed (${resp.status}) for ${pathSeg}`);
+      return null;
+    }
+    const json: any = await resp.json();
+    return fromFirestoreFields(json.fields);
+  } catch (err: any) {
+    console.warn(`Firestore REST GET error for ${pathSeg}:`, err?.message || err);
+    return null;
+  }
 }
 
 async function firestoreRestSetDoc(
@@ -443,6 +451,7 @@ export const handler = async (event: any): Promise<HandlerResponse> => {
           providerMessageId: String(result.id || "").slice(0, 160),
           failureReason: String(result.error || "").slice(0, 1000),
           isManualResend: false,
+          renderedHtml: html.slice(0, 60000),
           triggeredBy: adminUser.email.slice(0, 160),
           createdAt: nowIso,
           sentAt: result.ok ? nowIso : "",
@@ -680,10 +689,29 @@ export const handler = async (event: any): Promise<HandlerResponse> => {
       if (!originalLogId) {
         return jsonResponse(400, { success: false, message: "Email Log ID প্রয়োজন।" }, headers);
       }
-      const original = await firestoreRestGetDoc(
+      let original = await firestoreRestGetDoc(
         `emailLogs/${encodeURIComponent(originalLogId)}`,
         adminUser.idToken
       );
+      if (!original && body.fallbackLog && typeof body.fallbackLog === "object") {
+        const fb = body.fallbackLog as Record<string, any>;
+        if (isValidEmailFormat(String(fb.userEmail || ""))) {
+          original = {
+            id: String(fb.id || originalLogId),
+            eventKey: String(fb.eventKey || "custom"),
+            userId: String(fb.userId || ""),
+            userName: String(fb.userName || "সম্মানিত শিক্ষার্থী"),
+            userEmail: String(fb.userEmail || "").trim(),
+            subject: String(fb.subject || "Medha Exam আপডেট"),
+            emailType: String(fb.emailType || fb.eventKey || "Manual Resend"),
+            templateId: String(fb.templateId || ""),
+            templateName: String(fb.templateName || ""),
+            referenceType: String(fb.referenceType || "manual_resend"),
+            referenceId: String(fb.referenceId || originalLogId),
+            renderedHtml: String(fb.renderedHtml || ""),
+          };
+        }
+      }
       if (!original) {
         return jsonResponse(
           404,

@@ -319,7 +319,23 @@ export async function resendEmailFromLog(log: EmailLog): Promise<EmailApiRespons
   const res = await fetch('/api/email/resend', {
     method: 'POST',
     headers,
-    body: JSON.stringify({ logId: log.id }),
+    body: JSON.stringify({
+      logId: log.id,
+      fallbackLog: {
+        id: log.id,
+        eventKey: log.eventKey,
+        userId: log.userId || '',
+        userName: log.userName || 'সম্মানিত শিক্ষার্থী',
+        userEmail: log.userEmail,
+        subject: log.subject,
+        emailType: log.emailType || log.eventKey || 'Manual Resend',
+        templateId: log.templateId || '',
+        templateName: log.templateName || '',
+        referenceType: log.referenceType || 'manual_resend',
+        referenceId: log.referenceId || log.id,
+        renderedHtml: log.renderedHtml || '',
+      },
+    }),
   });
   const data = (await res.json().catch(() => ({}))) as EmailApiResponse;
   if (!res.ok) {
