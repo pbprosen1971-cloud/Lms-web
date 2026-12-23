@@ -6,6 +6,32 @@ const svgPath = path.resolve('public/logo.svg');
 const publicDir = path.resolve('public');
 
 async function generate() {
+  const force = process.argv.includes('--force');
+  const requiredOutputs = [
+    'favicon-48x48.png',
+    'favicon-96x96.png',
+    'favicon-32x32.png',
+    'favicon-16x16.png',
+    'apple-touch-icon.png',
+    'icon-192.png',
+    'icon-512.png',
+    'favicon.ico',
+    'og-image.png',
+    'article-fallback-og.png',
+  ];
+
+  if (!force && fs.existsSync(svgPath)) {
+    const srcMtime = fs.statSync(svgPath).mtimeMs;
+    const allFresh = requiredOutputs.every((file) => {
+      const target = path.join(publicDir, file);
+      return fs.existsSync(target) && fs.statSync(target).mtimeMs >= srcMtime;
+    });
+    if (allFresh) {
+      console.log('Favicon & OG assets already up to date (use --force to regenerate).');
+      return;
+    }
+  }
+
   const svgBuffer = fs.readFileSync(svgPath);
 
   // 1. favicon-48x48.png (Google Search standard multiple of 48px)

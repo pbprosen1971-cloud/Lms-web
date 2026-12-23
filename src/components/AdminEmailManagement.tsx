@@ -51,6 +51,7 @@ import {
 } from '../lib/emailTemplates';
 import {
   EmailServerStatus,
+  deleteEmailLog,
   deleteEmailTemplate,
   fetchEmailServerStatus,
   resendEmailFromLog,
@@ -136,6 +137,7 @@ export default function AdminEmailManagement({
   const [logStatusFilter, setLogStatusFilter] = useState<'all' | 'sent' | 'failed' | 'pending'>('all');
   const [logTypeFilter, setLogTypeFilter] = useState<string>('all');
   const [resendingLogId, setResendingLogId] = useState<string | null>(null);
+  const [deletingLogId, setDeletingLogId] = useState<string | null>(null);
 
   // Settings form
   const [savingConfig, setSavingConfig] = useState(false);
@@ -441,6 +443,18 @@ export default function AdminEmailManagement({
       notify(err?.message || 'ইমেইল পুনরায় পাঠানো যায়নি।', 'error');
     } finally {
       setResendingLogId(null);
+    }
+  };
+
+  const handleDeleteLog = async (log: EmailLog) => {
+    setDeletingLogId(log.id);
+    try {
+      await deleteEmailLog(log.id);
+      notify('ব্যর্থ ইমেইল লগটি মুছে ফেলা হয়েছে।', 'success');
+    } catch (err: any) {
+      notify(err?.message || 'লগ মুছে ফেলা যায়নি।', 'error');
+    } finally {
+      setDeletingLogId(null);
     }
   };
 
@@ -1217,19 +1231,34 @@ export default function AdminEmailManagement({
                       </td>
                       <td className="p-3.5 text-right whitespace-nowrap">
                         {log.status === 'failed' ? (
-                          <button
-                            type="button"
-                            disabled={resendingLogId === log.id}
-                            onClick={() => handleResendLog(log)}
-                            className="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                          >
-                            {resendingLogId === log.id ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            ) : (
-                              <RotateCcw className="h-3.5 w-3.5" />
-                            )}
-                            <span>পুনরায় পাঠান</span>
-                          </button>
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={resendingLogId === log.id || deletingLogId === log.id}
+                              onClick={() => handleResendLog(log)}
+                              className="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                            >
+                              {resendingLogId === log.id ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <RotateCcw className="h-3.5 w-3.5" />
+                              )}
+                              <span>পুনরায় পাঠান</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={deletingLogId === log.id || resendingLogId === log.id}
+                              onClick={() => handleDeleteLog(log)}
+                              title="ব্যর্থ লগ মুছুন"
+                              className="p-1.5 rounded-xl border border-rose-200 dark:border-rose-900/60 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer disabled:opacity-50"
+                            >
+                              {deletingLogId === log.id ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <Trash2 className="h-3.5 w-3.5" />
+                              )}
+                            </button>
+                          </div>
                         ) : (
                           <span className="text-[11px] text-slate-400">—</span>
                         )}

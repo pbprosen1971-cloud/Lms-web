@@ -46,6 +46,7 @@ import {
   Landmark,
   Scale,
   Compass,
+  Stethoscope,
 } from 'lucide-react';
 import { Exam, ExamResult, LeaderboardUser, MinistryQuestionBank, Question, Review, SubjectStats, UserProfile, UpcomingExamSettings, PaymentPlan } from '../types';
 import { motion } from 'motion/react';
@@ -416,7 +417,7 @@ export default function HomeView({
 
     // If question subject is empty or generic, infer it
     if (!qSub || qSub === 'BCS' || qSub === 'Model Test' || qSub === 'বিসিএস') {
-      if (exam && exam.subject && !['BCS', 'Bank', '11th - 20th Grade Job', 'NTRCA - নিবন্ধন', 'Primary'].includes(exam.subject)) {
+      if (exam && exam.subject && !['BCS', 'Bank', '11th - 20th Grade Job', 'NTRCA - নিবন্ধন', 'Primary', 'Nurse 9th & 10th Grade'].includes(exam.subject)) {
         qSub = exam.subject;
       } else {
         qSub = detectQuestionSubject(q.text, q.options, q.explanation);
@@ -490,7 +491,13 @@ export default function HomeView({
     }
 
     if (subjectName === '11th - 20th Grade Job') {
+      const isNurse = exam ? (exam.subject === 'Nurse 9th & 10th Grade' || exam.subject.toLowerCase().includes('nurse') || exam.subject.toLowerCase().includes('nursing') || exam.subject.includes('নার্স') || exam.title.toLowerCase().includes('nurse') || exam.title.toLowerCase().includes('nursing') || exam.title.includes('নার্স')) : false;
+      if (isNurse) return false;
       return qSub === '11th - 20th Grade Job' || (exam ? (exam.subject === '11th - 20th Grade Job' || exam.title.toLowerCase().includes('11th') || exam.title.includes('গ্রেড')) : false);
+    }
+
+    if (subjectName === 'Nurse 9th & 10th Grade') {
+      return qSub === 'Nurse 9th & 10th Grade' || qSub.toLowerCase().includes('nurse') || qSub.toLowerCase().includes('nursing') || qSub.includes('নার্স') || (exam ? (exam.subject === 'Nurse 9th & 10th Grade' || exam.subject.toLowerCase().includes('nurse') || exam.subject.toLowerCase().includes('nursing') || exam.subject.includes('নার্স') || exam.title.toLowerCase().includes('nurse') || exam.title.toLowerCase().includes('nursing') || exam.title.includes('নার্স') || exam.title.includes('মিডওয়াইফ') || exam.title.includes('মিডওয়াইফ')) : false);
     }
 
     if (subjectName === 'NTRCA - নিবন্ধন') {
@@ -579,6 +586,7 @@ export default function HomeView({
       '11th - 20th Grade Job': { iconName: 'Award', colorClass: 'from-orange-500/10 to-orange-500/20 text-orange-600 dark:text-orange-400' },
       'NTRCA - নিবন্ধন': { iconName: 'FileCheck', colorClass: 'from-sky-500/10 to-sky-500/20 text-sky-600 dark:text-sky-400' },
       'Primary': { iconName: 'School', colorClass: 'from-teal-500/10 to-teal-500/20 text-teal-600 dark:text-teal-400' },
+      'Nurse 9th & 10th Grade': { iconName: 'Stethoscope', colorClass: 'from-pink-500/10 to-pink-500/20 text-pink-600 dark:text-pink-400' },
     };
 
     const ALL_KNOWN_SUBJECTS = [
@@ -596,7 +604,8 @@ export default function HomeView({
       'Bank',
       '11th - 20th Grade Job',
       'NTRCA - নিবন্ধন',
-      'Primary'
+      'Primary',
+      'Nurse 9th & 10th Grade'
     ];
     const examSubjects = exams.map(e => {
       const raw = e.subject?.trim();
@@ -617,7 +626,7 @@ export default function HomeView({
     const uniqueSubjects = Array.from(new Set([...ALL_KNOWN_SUBJECTS, ...examSubjects]))
       .filter(sub => sub !== 'GK' && sub !== 'সাধারণ জ্ঞান');
 
-    const DOPTOR_LIST = ['BCS', 'Bank', '11th - 20th Grade Job', 'NTRCA - নিবন্ধন', 'Primary'];
+    const DOPTOR_LIST = ['BCS', 'Bank', '11th - 20th Grade Job', 'NTRCA - নিবন্ধন', 'Primary', 'Nurse 9th & 10th Grade'];
 
     return uniqueSubjects.map(subName => {
       const isDoptor = DOPTOR_LIST.includes(subName);
@@ -642,7 +651,12 @@ export default function HomeView({
             return examSub.toLowerCase().includes('bank') || examTitle.toLowerCase().includes('bank') || examSub.includes('ব্যাংক') || examTitle.includes('ব্যাংক');
           }
           if (subName === '11th - 20th Grade Job') {
+            const isNurse = examSub.toLowerCase().includes('nurse') || examSub.toLowerCase().includes('nursing') || examSub.includes('নার্স') || examSub.includes('মিডওয়াইফ') || examSub.includes('মিডওয়াইফ') || examTitle.toLowerCase().includes('nurse') || examTitle.toLowerCase().includes('nursing') || examTitle.includes('নার্স') || examTitle.includes('মিডওয়াইফ') || examTitle.includes('মিডওয়াইফ');
+            if (isNurse) return false;
             return examSub.toLowerCase().includes('11th') || examSub.toLowerCase().includes('grade') || examSub.includes('গ্রেড') || examTitle.toLowerCase().includes('11th') || examTitle.includes('গ্রেড');
+          }
+          if (subName === 'Nurse 9th & 10th Grade') {
+            return examSub === 'Nurse 9th & 10th Grade' || examSub.toLowerCase().includes('nurse') || examSub.toLowerCase().includes('nursing') || examSub.includes('নার্স') || examSub.includes('মিডওয়াইফ') || examSub.includes('মিডওয়াইফ') || examTitle.toLowerCase().includes('nurse') || examTitle.toLowerCase().includes('nursing') || examTitle.includes('নার্স') || examTitle.includes('মিডওয়াইফ') || examTitle.includes('মিডওয়াইফ');
           }
           if (subName === 'NTRCA - নিবন্ধন') {
             return examSub.toLowerCase().includes('ntrca') || examSub.includes('নিবন্ধন') || examTitle.toLowerCase().includes('ntrca') || examTitle.includes('নিবন্ধন');
@@ -678,7 +692,7 @@ export default function HomeView({
     });
   }, [exams]);
 
-  const DOPTOR_LIST = ['BCS', 'Bank', '11th - 20th Grade Job', 'NTRCA - নিবন্ধন', 'Primary'];
+  const DOPTOR_LIST = ['BCS', 'Bank', '11th - 20th Grade Job', 'NTRCA - নিবন্ধন', 'Primary', 'Nurse 9th & 10th Grade'];
 
   const subjectCategories = useMemo(() => {
     return dynamicSubjects.filter(s => !DOPTOR_LIST.includes(s.subject));
@@ -747,6 +761,8 @@ export default function HomeView({
         return <FileCheck className="h-6 w-6" />;
       case 'School':
         return <School className="h-6 w-6" />;
+      case 'Stethoscope':
+        return <Stethoscope className="h-6 w-6" />;
       case 'Landmark':
         return <Landmark className="h-6 w-6" />;
       case 'Scale':
@@ -769,6 +785,7 @@ export default function HomeView({
       { id: '11th - 20th Grade Job', label: '11th - 20th Grade' },
       { id: 'NTRCA - নিবন্ধন', label: 'NTRCA - নিবন্ধন' },
       { id: 'Primary', label: 'Primary' },
+      { id: 'Nurse 9th & 10th Grade', label: 'Nurse 9th & 10th Grade' },
       { id: 'বাংলা সাহিত্য', label: 'বাংলা সাহিত্য' },
       { id: 'ইংরেজি', label: 'ইংরেজি' },
       { id: 'গণিত', label: 'গণিত' },
@@ -1417,7 +1434,7 @@ export default function HomeView({
                     জব প্রিপারেশন
                   </span>
                 </h3>
-                <p className="text-xs text-slate-600 dark:text-slate-400">বিসিএস, ব্যাংক, শিক্ষক নিবন্ধন, প্রাইমারি ও ১১তম-২০তম গ্রেডের স্পেশাল মডেল টেস্ট ও প্রশ্ন ব্যাংক</p>
+                <p className="text-xs text-slate-600 dark:text-slate-400">বিসিএস, ব্যাংক, শিক্ষক নিবন্ধন, প্রাইমারি, নার্সিং (৯ম-১০ম গ্রেড) ও ১১তম-২০তম গ্রেডের স্পেশাল মডেল টেস্ট ও প্রশ্ন ব্যাংক</p>
               </div>
             </div>
 

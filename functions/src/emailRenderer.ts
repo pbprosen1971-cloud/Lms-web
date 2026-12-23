@@ -95,8 +95,7 @@ export function wrapEmailLayout(
           </tr>
           <tr>
             <td style="background-color:#f8fafc;border-top:1px solid #e2e8f0;padding:18px 28px;text-align:center;font-size:12px;color:#64748b;line-height:1.6;">
-              <div>এই ইমেইলটি স্বয়ংক্রিয়ভাবে <strong style="color:#0f172a;">${safeName}</strong> থেকে পাঠানো হয়েছে।</div>
-              <div style="margin-top:4px;">
+              <div>
                 <a href="${safeUrl}" style="color:#0284c7;text-decoration:none;font-weight:600;">${escapeHtml(safeUrl)}</a>
               </div>
               <div style="margin-top:8px;color:#94a3b8;font-size:11px;">© ${new Date().getFullYear()} ${safeName}. সর্বস্বত্ব সংরক্ষিত।</div>

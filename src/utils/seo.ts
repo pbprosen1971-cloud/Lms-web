@@ -125,6 +125,14 @@ export const SEO_PAGE_CONFIGS: Record<string, PageSEOConfig> = {
     ogType: 'website',
     ogImage: DEFAULT_OG_IMAGE,
   },
+  'doptor-nurse-9th-10th-grade': {
+    title: 'Nurse 9th & 10th Grade: নার্সিং লাইভ এক্সাম ও প্রশ্ন ব্যাংক — Medha Exam',
+    description: 'সিনিয়র স্টাফ নার্স ও মিডওয়াইফারি (৯ম ও ১০ম গ্রেড) নিয়োগ পরীক্ষার লাইভ মডেল টেস্ট, নার্সিং প্রশ্ন ও ব্যাখ্যাসহ সমাধান।',
+    keywords: 'Nurse 9th & 10th Grade, nursing exam, senior staff nurse, নার্সিং প্রশ্ন, নার্সিং পরীক্ষা, সিনিয়র স্টাফ নার্স মডেল টেস্ট',
+    canonicalPath: '/nurse-9th-10th-grade',
+    ogType: 'website',
+    ogImage: DEFAULT_OG_IMAGE,
+  },
   'study-materials': {
     title: 'বিসিএস লেকচার শিট ও স্টাডি ম্যাটেরিয়ালস — Medha Exam',
     description: 'বিসিএস ও সরকারি চাকরির প্রস্তুতিমূলক বিষয়ভিত্তিক লেকচার শিট, হ্যান্ডনোট এবং পিডিএফ সহজে ডাউনলোড করুন।',

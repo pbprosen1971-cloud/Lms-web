@@ -29,10 +29,13 @@ import {
   FileText,
   ShieldCheck,
   UserPlus,
+  Calendar,
+  RotateCcw,
 } from 'lucide-react';
 import { EmailConfig, EmailTemplate } from '../types';
 import { EMAIL_VARIABLES, renderEmailTemplate } from '../lib/emailTemplates';
 import {
+  EMAIL_USER_BATCH_SIZE,
   EmailServerStatus,
   ManualEmailRecipient,
   ManualEmailSendResponse,
@@ -52,6 +55,61 @@ interface AdminEmailComposeTabProps {
 
 const MAX_BULK_LIMIT = 100;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const BATCH_STORAGE_KEY = 'medha_bulk_email_user_batches_v1';
+
+interface SavedBatchState {
+  loadedEmails: string[];
+  batchCount: number;
+}
+
+function readSavedBatchState(): SavedBatchState {
+  try {
+    const raw = window.localStorage.getItem(BATCH_STORAGE_KEY);
+    if (!raw) return { loadedEmails: [], batchCount: 0 };
+    const parsed = JSON.parse(raw) as Partial<SavedBatchState>;
+    const emails = Array.isArray(parsed.loadedEmails)
+      ? Array.from(
+          new Set(
+            parsed.loadedEmails
+              .map((e) => String(e || '').trim().toLowerCase())
+              .filter(Boolean)
+          )
+        )
+      : [];
+    const batchCount =
+      typeof parsed.batchCount === 'number' && parsed.batchCount >= 0
+        ? Math.floor(parsed.batchCount)
+        : emails.length > 0
+          ? Math.ceil(emails.length / EMAIL_USER_BATCH_SIZE)
+          : 0;
+    return { loadedEmails: emails, batchCount };
+  } catch {
+    return { loadedEmails: [], batchCount: 0 };
+  }
+}
+
+function writeSavedBatchState(state: SavedBatchState): void {
+  try {
+    window.localStorage.setItem(BATCH_STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // Ignore storage quota or private-mode errors
+  }
+}
+
+function formatRegistrationDateBn(iso: string): string {
+  if (!iso) return 'তারিখ নেই';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return 'তারিখ নেই';
+  try {
+    return new Intl.DateTimeFormat('bn-BD', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    }).format(d);
+  } catch {
+    return iso.slice(0, 10);
+  }
+}
 
 const DEFAULT_CUSTOM_BODY = `<h2 style="margin:0 0 12px 0;color:#059669;font-size:20px;">প্রিয় {{userName}},</h2>
 <p style="margin:0 0 14px 0;">আসসালামু আলাইকুম। এখানে আপনার বার্তাটি লিখুন।</p>
@@ -70,9 +128,17 @@ export default function AdminEmailComposeTab({
   const [singleName, setSingleName] = useState('');
   const [bulkEmailsText, setBulkEmailsText] = useState('');
 
-  // Registered users picker (one-time quota-friendly load)
-  const [users, setUsers] = useState<RegisteredEmailUser[]>([]);
+  // Registered users picker — 50-per-batch chronological pagination with persistent dedupe
+  const initialBatchState = useMemo(() => readSavedBatchState(), []);
+  const [allUsers, setAllUsers] = useState<RegisteredEmailUser[]>([]);
+  const [allUsersFetched, setAllUsersFetched] = useState(false);
+  const [users, setUsers] = useState<RegisteredEmailUser[]>([]); // active batch (max 50)
   const [usersLoaded, setUsersLoaded] = useState(false);
+  const [loadedEmails, setLoadedEmails] = useState<string[]>(initialBatchState.loadedEmails);
+  const [batchCount, setBatchCount] = useState<number>(initialBatchState.batchCount);
+  const [batchSortOrder, setBatchSortOrder] = useState<'oldest' | 'newest'>('oldest');
+  const [batchExhausted, setBatchExhausted] = useState(false);
+  const [confirmResetBatch, setConfirmResetBatch] = useState(false);
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [userLoadError, setUserLoadError] = useState<string | null>(null);
   const [userSearch, setUserSearch] = useState('');
@@ -98,18 +164,123 @@ export default function AdminEmailComposeTab({
   const [sending, setSending] = useState(false);
   const [sendResult, setSendResult] = useState<ManualEmailSendResponse | null>(null);
 
-  const loadRegisteredUsers = async () => {
+  const loadedEmailSet = useMemo(() => new Set(loadedEmails), [loadedEmails]);
+
+  const remainingUnloadedCount = useMemo(() => {
+    if (!allUsersFetched) return 0;
+    let count = 0;
+    for (const u of allUsers) {
+      if (!loadedEmailSet.has(u.email)) count += 1;
+    }
+    return count;
+  }, [allUsers, allUsersFetched, loadedEmailSet]);
+
+  const pickNextBatch = (
+    masterList: RegisteredEmailUser[],
+    existingLoaded: string[],
+    existingBatchCount: number,
+    order: 'oldest' | 'newest'
+  ) => {
+    const seen = new Set(existingLoaded);
+    const ordered =
+      order === 'newest'
+        ? [...masterList].sort((a, b) => {
+            const aMissing = a.createdAtMs === Number.MAX_SAFE_INTEGER;
+            const bMissing = b.createdAtMs === Number.MAX_SAFE_INTEGER;
+            if (aMissing !== bMissing) return aMissing ? 1 : -1;
+            if (a.createdAtMs !== b.createdAtMs) return b.createdAtMs - a.createdAtMs;
+            return a.id.localeCompare(b.id);
+          })
+        : masterList;
+    const unseen = ordered.filter((u) => !seen.has(u.email));
+
+    if (unseen.length === 0) {
+      setUsers([]);
+      setSelectedUserIds([]);
+      setUsersLoaded(true);
+      setBatchExhausted(true);
+      onNotify(
+        'সব নিবন্ধিত শিক্ষার্থী ইতিমধ্যে লোড করা হয়ে গেছে। আবার শুরু করতে "ব্যাচ রিসেট" করুন।',
+        'error'
+      );
+      return;
+    }
+
+    const nextBatch = unseen.slice(0, EMAIL_USER_BATCH_SIZE);
+    const updatedLoaded = [...existingLoaded, ...nextBatch.map((u) => u.email)];
+    const updatedBatchCount = existingBatchCount + 1;
+
+    setUsers(nextBatch);
+    setSelectedUserIds([]);
+    setShowConfirm(false);
+    setUserSearch('');
+    setUserFilter('all');
+    setUsersLoaded(true);
+    setBatchExhausted(false);
+    setLoadedEmails(updatedLoaded);
+    setBatchCount(updatedBatchCount);
+    writeSavedBatchState({
+      loadedEmails: updatedLoaded,
+      batchCount: updatedBatchCount,
+    });
+
+    const leftAfter = Math.max(0, unseen.length - nextBatch.length);
+    onNotify(
+      `ব্যাচ ${toBengaliDigits(updatedBatchCount)}: নতুন ${toBengaliDigits(nextBatch.length)} জন শিক্ষার্থী লোড হয়েছে (বাকি: ${toBengaliDigits(leftAfter)} জন)।`,
+      'success'
+    );
+  };
+
+  const loadNextStudentBatch = async (forceRefetch: boolean = false) => {
     setLoadingUsers(true);
     setUserLoadError(null);
+    setConfirmResetBatch(false);
     try {
-      const list = await fetchRegisteredEmailUsers();
-      setUsers(list);
-      setUsersLoaded(true);
+      let masterList = allUsers;
+      if (!allUsersFetched || forceRefetch) {
+        masterList = await fetchRegisteredEmailUsers();
+        setAllUsers(masterList);
+        setAllUsersFetched(true);
+      }
+      pickNextBatch(masterList, loadedEmails, batchCount, batchSortOrder);
     } catch (err: any) {
       setUserLoadError(err?.message || 'শিক্ষার্থী তালিকা লোড করা যায়নি।');
     } finally {
       setLoadingUsers(false);
     }
+  };
+
+  const handleSyncFreshUsersOnly = async () => {
+    setLoadingUsers(true);
+    setUserLoadError(null);
+    try {
+      const freshList = await fetchRegisteredEmailUsers();
+      setAllUsers(freshList);
+      setAllUsersFetched(true);
+      const unseenCount = freshList.filter((u) => !loadedEmailSet.has(u.email)).length;
+      setBatchExhausted(unseenCount === 0);
+      onNotify(
+        `সিঙ্ক সম্পন্ন: মোট ${toBengaliDigits(freshList.length)} জন বৈধ শিক্ষার্থী পাওয়া গেছে (নতুন লোডের জন্য বাকি: ${toBengaliDigits(unseenCount)} জন)।`,
+        'success'
+      );
+    } catch (err: any) {
+      setUserLoadError(err?.message || 'নতুন ডেটা সিঙ্ক করা যায়নি।');
+    } finally {
+      setLoadingUsers(false);
+    }
+  };
+
+  const handleResetBatchHistory = () => {
+    setLoadedEmails([]);
+    setBatchCount(0);
+    setUsers([]);
+    setSelectedUserIds([]);
+    setUsersLoaded(false);
+    setBatchExhausted(false);
+    setConfirmResetBatch(false);
+    setShowConfirm(false);
+    writeSavedBatchState({ loadedEmails: [], batchCount: 0 });
+    onNotify('ব্যাচ ইতিহাস রিসেট হয়েছে। এখন প্রথম থেকে নতুন করে ৫০ জন করে লোড করতে পারবেন।', 'success');
   };
 
   // Keep visual contentEditable synced when mode or template changes
@@ -518,27 +689,124 @@ export default function AdminEmailComposeTab({
               </div>
             )}
 
-            {/* Registered Students Picker */}
+            {/* Registered Students Picker (50-per-batch chronological) */}
             <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
                   <Users className="h-3.5 w-3.5 text-sky-600" />
-                  <span>অথবা নিবন্ধিত শিক্ষার্থী থেকে বাছাই করুন</span>
+                  <span>অথবা নিবন্ধিত শিক্ষার্থী থেকে বাছাই করুন (প্রতিবার ৫০ জন)</span>
                 </div>
-                <button
-                  type="button"
-                  disabled={loadingUsers}
-                  onClick={loadRegisteredUsers}
-                  className="px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/50 dark:hover:bg-sky-900/60 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                >
-                  {loadingUsers ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <RefreshCw className="h-3.5 w-3.5" />
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <select
+                    value={batchSortOrder}
+                    onChange={(e) => setBatchSortOrder(e.target.value as 'oldest' | 'newest')}
+                    title="নিবন্ধনের তারিখ অনুযায়ী ক্রম"
+                    className="px-2 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer"
+                  >
+                    <option value="oldest">পুরনো নিবন্ধন আগে</option>
+                    <option value="newest">নতুন নিবন্ধন আগে</option>
+                  </select>
+                  <button
+                    type="button"
+                    disabled={loadingUsers || (allUsersFetched && remainingUnloadedCount === 0)}
+                    onClick={() => loadNextStudentBatch(false)}
+                    className="px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/50 dark:hover:bg-sky-900/60 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    {loadingUsers ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Users className="h-3.5 w-3.5" />
+                    )}
+                    <span>
+                      {allUsersFetched && remainingUnloadedCount === 0
+                        ? 'সব শিক্ষার্থী লোড সম্পন্ন'
+                        : loadedEmails.length > 0
+                          ? `পরবর্তী ${toBengaliDigits(
+                              allUsersFetched
+                                ? Math.min(EMAIL_USER_BATCH_SIZE, remainingUnloadedCount)
+                                : EMAIL_USER_BATCH_SIZE
+                            )} জন লোড করুন`
+                          : `শিক্ষার্থী তালিকা লোড করুন (${toBengaliDigits(EMAIL_USER_BATCH_SIZE)} জন)`}
+                    </span>
+                  </button>
+                  {allUsersFetched && (
+                    <button
+                      type="button"
+                      disabled={loadingUsers}
+                      onClick={handleSyncFreshUsersOnly}
+                      title="নতুন নিবন্ধিত শিক্ষার্থীদের ফায়ারবেস থেকে সিঙ্ক করুন (পূর্বের লোড ইতিহাস অক্ষত থাকবে)"
+                      className="p-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-sky-600 hover:border-sky-300 cursor-pointer disabled:opacity-50"
+                    >
+                      <RefreshCw className={`h-3.5 w-3.5 ${loadingUsers ? 'animate-spin' : ''}`} />
+                    </button>
                   )}
-                  <span>{usersLoaded ? 'তালিকা রিফ্রেশ' : 'শিক্ষার্থী তালিকা লোড করুন'}</span>
-                </button>
+                </div>
               </div>
+
+              {/* Persistent Batch Progress Bar */}
+              {(loadedEmails.length > 0 || allUsersFetched) && (
+                <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-600 dark:text-slate-300">
+                    <span>
+                      ব্যাচ: <strong className="text-slate-900 dark:text-white">{toBengaliDigits(batchCount)}</strong>
+                    </span>
+                    <span>
+                      পূর্বে লোডকৃত:{' '}
+                      <strong className="text-emerald-700 dark:text-emerald-300">
+                        {toBengaliDigits(loadedEmails.length)}
+                        {allUsersFetched ? ` / ${toBengaliDigits(allUsers.length)}` : ''}
+                      </strong>{' '}
+                      জন
+                    </span>
+                    {allUsersFetched && (
+                      <span>
+                        নতুন বাকি:{' '}
+                        <strong className="text-sky-700 dark:text-sky-300">
+                          {toBengaliDigits(remainingUnloadedCount)}
+                        </strong>{' '}
+                        জন
+                      </span>
+                    )}
+                    {!allUsersFetched && loadedEmails.length > 0 && (
+                      <span className="text-slate-500 dark:text-slate-400">
+                        (আগের ইমেইল পুনরায় লোড হবে না)
+                      </span>
+                    )}
+                  </div>
+
+                  {!confirmResetBatch ? (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmResetBatch(true)}
+                      disabled={loadedEmails.length === 0 && !usersLoaded}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:text-rose-600 hover:border-rose-300 font-bold cursor-pointer disabled:opacity-40"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      <span>ব্যাচ রিসেট</span>
+                    </button>
+                  ) : (
+                    <div className="inline-flex items-center gap-1.5">
+                      <span className="text-rose-700 dark:text-rose-300 font-bold">
+                        প্রথম থেকে শুরু করবেন?
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleResetBatchHistory}
+                        className="px-2 py-0.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer"
+                      >
+                        হ্যাঁ, রিসেট
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmResetBatch(false)}
+                        className="px-2 py-0.5 rounded-lg bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold cursor-pointer"
+                      >
+                        না
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {userLoadError && (
                 <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300">
@@ -546,7 +814,22 @@ export default function AdminEmailComposeTab({
                 </div>
               )}
 
-              {usersLoaded && (
+              {batchExhausted && usersLoaded && users.length === 0 && (
+                <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-800 dark:text-emerald-200 flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    সব নিবন্ধিত শিক্ষার্থী ({toBengaliDigits(allUsers.length)} জন) ইতিমধ্যে লোড হয়ে গেছে। নতুন কোনো শিক্ষার্থী না থাকায় পুনরায় লোড করা হয়নি।
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleResetBatchHistory}
+                    className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
+                  >
+                    প্রথম থেকে শুরু করুন
+                  </button>
+                </div>
+              )}
+
+              {usersLoaded && users.length > 0 && (
                 <div className="space-y-2.5">
                   <div className="flex flex-col sm:flex-row gap-2">
                     <div className="relative flex-1">
@@ -555,7 +838,7 @@ export default function AdminEmailComposeTab({
                         type="text"
                         value={userSearch}
                         onChange={(e) => setUserSearch(e.target.value)}
-                        placeholder="নাম বা ইমেইল দিয়ে খুঁজুন..."
+                        placeholder="এই ব্যাচের নাম বা ইমেইল দিয়ে খুঁজুন..."
                         className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs outline-none focus:ring-2 focus:ring-sky-500"
                       />
                     </div>
@@ -583,7 +866,8 @@ export default function AdminEmailComposeTab({
 
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                     <span className="text-slate-500 dark:text-slate-400">
-                      পাওয়া গেছে: <strong>{toBengaliDigits(filteredUsers.length)}</strong> জন · নির্বাচিত:{' '}
+                      এই ব্যাচে: <strong>{toBengaliDigits(users.length)}</strong> জন (ফিল্টারকৃত:{' '}
+                      <strong>{toBengaliDigits(filteredUsers.length)}</strong>) · নির্বাচিত:{' '}
                       <strong>{toBengaliDigits(selectedUserIds.length)}</strong> জন
                     </span>
                     <div className="flex gap-2">
@@ -593,7 +877,7 @@ export default function AdminEmailComposeTab({
                         disabled={filteredUsers.length === 0}
                         className="text-sky-600 dark:text-sky-400 font-bold hover:underline cursor-pointer disabled:opacity-40"
                       >
-                        ফিল্টার করা সব সিলেক্ট
+                        এই ব্যাচের সব সিলেক্ট ({toBengaliDigits(filteredUsers.length)})
                       </button>
                       {selectedUserIds.length > 0 && (
                         <button
@@ -607,13 +891,13 @@ export default function AdminEmailComposeTab({
                     </div>
                   </div>
 
-                  <div className="max-h-52 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 divide-y divide-slate-100 dark:divide-slate-800 bg-slate-50/50 dark:bg-slate-950/30">
+                  <div className="max-h-60 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 divide-y divide-slate-100 dark:divide-slate-800 bg-slate-50/50 dark:bg-slate-950/30">
                     {filteredUsers.length === 0 ? (
                       <div className="p-4 text-center text-xs text-slate-500">
-                        এই ফিল্টারে কোনো নিবন্ধিত শিক্ষার্থী পাওয়া যায়নি।
+                        এই ব্যাচে ফিল্টার অনুযায়ী কোনো শিক্ষার্থী পাওয়া যায়নি।
                       </div>
                     ) : (
-                      filteredUsers.map((u) => {
+                      filteredUsers.map((u, idx) => {
                         const checked = selectedUserIds.includes(u.id);
                         return (
                           <label
@@ -631,12 +915,19 @@ export default function AdminEmailComposeTab({
                                 onChange={() => toggleUserSelection(u.id)}
                                 className="w-4 h-4 accent-emerald-600 rounded shrink-0"
                               />
+                              <span className="text-[10px] font-bold text-slate-400 w-5 shrink-0 text-right tabular-nums">
+                                {toBengaliDigits(idx + 1)}.
+                              </span>
                               <div className="min-w-0">
                                 <div className="font-bold text-slate-800 dark:text-slate-100 truncate">
                                   {u.name}
                                 </div>
-                                <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                                  {u.email}
+                                <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate flex flex-wrap items-center gap-x-2">
+                                  <span className="truncate">{u.email}</span>
+                                  <span className="inline-flex items-center gap-0.5 text-[10px] text-slate-400 shrink-0">
+                                    <Calendar className="h-2.5 w-2.5" />
+                                    {formatRegistrationDateBn(u.createdAtIso)}
+                                  </span>
                                 </div>
                               </div>
                             </div>
@@ -651,6 +942,9 @@ export default function AdminEmailComposeTab({
                       })
                     )}
                   </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                    টিপস: প্রতিটি ব্যাচে সর্বোচ্চ ৫০ জন করে নতুন শিক্ষার্থী লোড হয় যাতে Resend Free (দৈনিক ১০০ ইমেইল) সীমা না ছাড়ায়। লোডকৃত ইমেইলের তালিকা এই ব্রাউজারে সংরক্ষিত থাকে—পরের দিন <strong>&ldquo;পরবর্তী ৫০ জন লোড করুন&rdquo;</strong> ক্লিক করলে আগের কাউকে বাদ দিয়ে ঠিক তার পরের ৫০ জন লোড হবে।
+                  </p>
                 </div>
               )}
             </div>

@@ -12,6 +12,37 @@ export default defineConfig(() => {
       },
       dedupe: ['react', 'react-dom'],
     },
+    build: {
+      chunkSizeWarningLimit: 1500,
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (!id.includes('node_modules')) return undefined;
+            if (id.includes('firebase')) return 'vendor-firebase';
+            if (
+              id.includes('jspdf') ||
+              id.includes('html2pdf') ||
+              id.includes('html2canvas') ||
+              id.includes('dompurify')
+            ) {
+              return 'vendor-pdf';
+            }
+            if (id.includes('katex')) return 'vendor-katex';
+            if (id.includes('lucide-react') || id.includes('framer-motion') || id.includes('/motion/')) {
+              return 'vendor-ui';
+            }
+            if (
+              id.includes('/react/') ||
+              id.includes('/react-dom/') ||
+              id.includes('react-router')
+            ) {
+              return 'vendor-react';
+            }
+            return undefined;
+          },
+        },
+      },
+    },
     optimizeDeps: {
       include: [
         'react',

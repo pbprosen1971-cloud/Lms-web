@@ -166,7 +166,7 @@ function buildEmailHtml(
   }
   const safeName = emailEscapeHtml(websiteName || "Medha Exam");
   const safeUrl = emailSafeUrl(websiteUrl || "https://medhaexam.site");
-  const html = `<!doctype html><html lang="bn"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width,initial-scale=1.0" /><title>${safeName}</title><link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet" /></head><body style="margin:0;padding:0;background-color:#f0fdf4;font-family:'Hind Siliguri','Noto Sans Bengali',Arial,sans-serif;color:#0f172a;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f0fdf4;padding:24px 12px;"><tr><td align="center"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;background-color:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #d1fae5;"><tr><td style="background:linear-gradient(135deg,#059669 0%,#0284c7 100%);padding:22px 28px;text-align:center;"><div style="font-size:22px;font-weight:700;color:#ffffff;">${safeName}</div><div style="font-size:12px;color:#e0f2fe;margin-top:4px;">সরকারি চাকরি ও বিসিএস প্রস্তুতি পোর্টাল</div></td></tr><tr><td style="padding:28px 28px 22px 28px;font-size:15px;line-height:1.7;color:#1e293b;">${replacedBody}</td></tr><tr><td style="background-color:#f8fafc;border-top:1px solid #e2e8f0;padding:18px 28px;text-align:center;font-size:12px;color:#64748b;line-height:1.6;"><div>এই ইমেইলটি স্বয়ংক্রিয়ভাবে <strong style="color:#0f172a;">${safeName}</strong> থেকে পাঠানো হয়েছে।</div><div style="margin-top:4px;"><a href="${safeUrl}" style="color:#0284c7;text-decoration:none;font-weight:600;">${emailEscapeHtml(safeUrl)}</a></div></td></tr></table></td></tr></table></body></html>`;
+  const html = `<!doctype html><html lang="bn"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width,initial-scale=1.0" /><title>${safeName}</title><link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet" /></head><body style="margin:0;padding:0;background-color:#f0fdf4;font-family:'Hind Siliguri','Noto Sans Bengali',Arial,sans-serif;color:#0f172a;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f0fdf4;padding:24px 12px;"><tr><td align="center"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;background-color:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #d1fae5;box-shadow:0 4px 16px rgba(15,23,42,0.06);"><tr><td style="background:linear-gradient(135deg,#059669 0%,#0284c7 100%);padding:22px 28px;text-align:center;"><div style="font-size:22px;font-weight:700;color:#ffffff;letter-spacing:0.2px;">${safeName}</div><div style="font-size:12px;color:#e0f2fe;margin-top:4px;">সরকারি চাকরি ও বিসিএস প্রস্তুতি পোর্টাল</div></td></tr><tr><td style="padding:28px 28px 22px 28px;font-size:15px;line-height:1.7;color:#1e293b;">${replacedBody}</td></tr><tr><td style="background-color:#f8fafc;border-top:1px solid #e2e8f0;padding:18px 28px;text-align:center;font-size:12px;color:#64748b;line-height:1.6;"><div><a href="${safeUrl}" style="color:#0284c7;text-decoration:none;font-weight:600;">${emailEscapeHtml(safeUrl)}</a></div><div style="margin-top:8px;color:#94a3b8;font-size:11px;">© ${new Date().getFullYear()} ${safeName}. সর্বস্বত্ব সংরক্ষিত।</div></td></tr></table></td></tr></table></body></html>`;
   return { html, text };
 }
 
@@ -256,6 +256,22 @@ async function firestoreRestSetDoc(
     signal: AbortSignal.timeout(5000),
   });
   return resp.ok;
+}
+
+async function firestoreRestDeleteDoc(pathSeg: string, idToken: string): Promise<boolean> {
+  const { projectId, databaseId } = getFirebasePublicConfig();
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId)}/documents/${pathSeg}`;
+  try {
+    const resp = await fetch(url, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${idToken}` },
+      signal: AbortSignal.timeout(5000),
+    });
+    return resp.ok || resp.status === 404;
+  } catch (err: any) {
+    console.warn(`Firestore REST DELETE error for ${pathSeg}:`, err?.message || err);
+    return false;
+  }
 }
 
 async function loadEmailConfig(idToken: string) {
@@ -485,6 +501,8 @@ export const handler = async (event: any): Promise<HandlerResponse> => {
         userEmail,
         variables = {},
         templateId,
+        templateSnapshot,
+        emailConfigSnapshot,
       } = body;
 
       const cleanEventKey = String(eventKey || "").trim();
@@ -521,7 +539,23 @@ export const handler = async (event: any): Promise<HandlerResponse> => {
         );
       }
 
-      const config = await loadEmailConfig(adminUser.idToken);
+      const loadedConfig = await loadEmailConfig(adminUser.idToken);
+      const snapCfg =
+        emailConfigSnapshot && typeof emailConfigSnapshot === "object"
+          ? (emailConfigSnapshot as Record<string, any>)
+          : null;
+      const config = {
+        enabled: snapCfg?.enabled !== undefined ? Boolean(snapCfg.enabled) : loadedConfig.enabled,
+        senderName: String(snapCfg?.senderName || loadedConfig.senderName || "Medha Exam").trim(),
+        senderEmail: String(
+          snapCfg?.senderEmail || loadedConfig.senderEmail || "noreply@medhaexam.site"
+        ).trim(),
+        replyToEmail: String(snapCfg?.replyToEmail ?? loadedConfig.replyToEmail ?? "").trim(),
+        websiteName: String(snapCfg?.websiteName || loadedConfig.websiteName || "Medha Exam").trim(),
+        websiteUrl: emailSafeUrl(
+          String(snapCfg?.websiteUrl || loadedConfig.websiteUrl || "https://medhaexam.site")
+        ),
+      };
       if (!config.enabled) {
         return jsonResponse(
           200,
@@ -530,8 +564,22 @@ export const handler = async (event: any): Promise<HandlerResponse> => {
         );
       }
 
+      // Resolve exact template: prefer verified Admin templateSnapshot -> Firestore REST -> official full starter HTML
       let tplDoc: Record<string, any> | null = null;
-      if (templateId) {
+      if (
+        templateSnapshot &&
+        typeof templateSnapshot === "object" &&
+        (String(templateSnapshot.bodyHtml || "").trim() || templateSnapshot.isActive === false)
+      ) {
+        tplDoc = {
+          id: String(templateSnapshot.id || templateId || ""),
+          name: String(templateSnapshot.name || ""),
+          subject: String(templateSnapshot.subject || ""),
+          bodyHtml: String(templateSnapshot.bodyHtml || ""),
+          isActive: templateSnapshot.isActive !== false,
+        };
+      }
+      if (!tplDoc && templateId) {
         tplDoc = await firestoreRestGetDoc(
           `emailTemplates/${encodeURIComponent(String(templateId))}`,
           adminUser.idToken
@@ -567,11 +615,66 @@ export const handler = async (event: any): Promise<HandlerResponse> => {
         important_announcement: "গুরুত্বপূর্ণ ঘোষণা — {{websiteName}}",
       };
 
+      const fallbackBodyMap: Record<string, string> = {
+        payment_approved: `<h2 style="margin:0 0 12px 0;color:#059669;font-size:20px;">অভিনন্দন, {{userName}}! আপনার পেমেন্ট সফলভাবে অনুমোদিত হয়েছে</h2>
+<p style="margin:0 0 16px 0;">প্রিয় <strong>{{userName}}</strong>, আপনার প্রদত্ত পেমেন্টটি আমাদের টিম সফলভাবে যাচাই ও অনুমোদন করেছে।</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f0fdf4;border:1px solid #bbf7d0;border-radius:12px;padding:16px;margin:0 0 20px 0;">
+  <tr><td style="padding:5px 0;color:#475569;font-size:14px;"><strong>সার্ভিস:</strong> {{serviceName}}</td></tr>
+  <tr><td style="padding:5px 0;color:#475569;font-size:14px;"><strong>পরিমাণ:</strong> {{amount}}</td></tr>
+  <tr><td style="padding:5px 0;color:#475569;font-size:14px;"><strong>ট্রানজেকশন আইডি:</strong> {{transactionId}}</td></tr>
+  <tr><td style="padding:5px 0;color:#475569;font-size:14px;"><strong>অনুমোদনের তারিখ:</strong> {{paymentDate}}</td></tr>
+  <tr><td style="padding:5px 0;color:#475569;font-size:14px;"><strong>ইমেইল:</strong> {{userEmail}}</td></tr>
+</table>
+<p style="margin:0 0 18px 0;">আপনি এখন আপনার ড্যাশবোর্ডে প্রবেশ করে সকল প্রিমিয়াম বা কেনা সার্ভিস ব্যবহার করতে পারবেন।</p>
+<div style="text-align:center;margin:22px 0;">
+  <a href="{{websiteUrl}}" style="display:inline-block;background-color:#059669;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 28px;border-radius:10px;font-size:15px;">ড্যাশবোর্ডে যান</a>
+</div>
+<p style="margin:12px 0 0 0;color:#64748b;font-size:13px;">শুভেচ্ছান্তে,<br /><strong>{{websiteName}} টিম</strong></p>`,
+        payment_rejected: `<h2 style="margin:0 0 12px 0;color:#be123c;font-size:20px;">পেমেন্টটি অনুমোদন করা সম্ভব হয়নি</h2>
+<p style="margin:0 0 16px 0;">প্রিয় <strong>{{userName}}</strong>, দুঃখজনকভাবে আপনার জমা দেওয়া নিচের পেমেন্ট রিকোয়েস্টটি যাচাইকরণে অনুমোদিত হয়নি।</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#fff1f2;border:1px solid #fecdd3;border-radius:12px;padding:16px;margin:0 0 20px 0;">
+  <tr><td style="padding:5px 0;color:#475569;font-size:14px;"><strong>সার্ভিস:</strong> {{serviceName}}</td></tr>
+  <tr><td style="padding:5px 0;color:#475569;font-size:14px;"><strong>পরিমাণ:</strong> {{amount}}</td></tr>
+  <tr><td style="padding:5px 0;color:#475569;font-size:14px;"><strong>ট্রানজেকশন আইডি:</strong> {{transactionId}}</td></tr>
+  <tr><td style="padding:5px 0;color:#475569;font-size:14px;"><strong>তারিখ:</strong> {{paymentDate}}</td></tr>
+  <tr><td style="padding:5px 0;color:#9f1239;font-size:14px;"><strong>মন্তব্য:</strong> {{adminNote}}</td></tr>
+</table>
+<p style="margin:0 0 18px 0;">আপনি যদি মনে করেন কোনো ভুল হয়েছে, তবে সঠিক ট্রানজেকশন আইডি ও প্রেরক নম্বরসহ আমাদের সাপোর্টে যোগাযোগ করুন অথবা পুনরায় সাবমিট করুন।</p>
+<div style="text-align:center;margin:22px 0;">
+  <a href="{{websiteUrl}}" style="display:inline-block;background-color:#0284c7;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 28px;border-radius:10px;font-size:15px;">ওয়েবসাইটে ফিরে যান</a>
+</div>`,
+        course_purchase_confirmed: `<h2 style="margin:0 0 12px 0;color:#0284c7;font-size:20px;">স্বাগতম! আপনার কোর্স ভর্তি নিশ্চিত হয়েছে</h2>
+<p style="margin:0 0 16px 0;">প্রিয় <strong>{{userName}}</strong>, আপনার <strong>{{serviceName}}</strong> কোর্সের পেমেন্ট সফলভাবে অনুমোদিত হয়েছে এবং কোর্স অ্যাক্সেস চালু করা হয়েছে।</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f0f9ff;border:1px solid #bae6fd;border-radius:12px;padding:16px;margin:0 0 20px 0;">
+  <tr><td style="padding:5px 0;color:#334155;font-size:14px;"><strong>কোর্সের নাম:</strong> {{serviceName}}</td></tr>
+  <tr><td style="padding:5px 0;color:#334155;font-size:14px;"><strong>পরিশোধিত ফি:</strong> {{amount}}</td></tr>
+  <tr><td style="padding:5px 0;color:#334155;font-size:14px;"><strong>ট্রানজেকশন আইডি:</strong> {{transactionId}}</td></tr>
+  <tr><td style="padding:5px 0;color:#334155;font-size:14px;"><strong>ভর্তির তারিখ:</strong> {{paymentDate}}</td></tr>
+</table>
+<p style="margin:0 0 18px 0;">এখনই লগইন করে কোর্সের সকল মডেল টেস্ট ও সিলেবাস অনুযায়ী প্রস্তুতি শুরু করুন। আপনার সাফল্যের জন্য শুভকামনা!</p>
+<div style="text-align:center;margin:22px 0;">
+  <a href="{{websiteUrl}}/job-exam-batch" style="display:inline-block;background-color:#059669;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 28px;border-radius:10px;font-size:15px;">কোর্সে প্রবেশ করুন</a>
+</div>`,
+        premium_activated: `<h2 style="margin:0 0 12px 0;color:#059669;font-size:20px;">প্রিমিয়াম মেম্বারশিপ সক্রিয় হয়েছে!</h2>
+<p style="margin:0 0 16px 0;">প্রিয় <strong>{{userName}}</strong>, আপনার অ্যাকাউন্টে <strong>{{serviceName}}</strong> সফলভাবে চালু করা হয়েছে।</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#ecfdf5;border:1px solid #a7f3d0;border-radius:12px;padding:16px;margin:0 0 20px 0;">
+  <tr><td style="padding:5px 0;color:#334155;font-size:14px;"><strong>প্যাকেজ:</strong> {{serviceName}}</td></tr>
+  <tr><td style="padding:5px 0;color:#334155;font-size:14px;"><strong>পরিশোধিত মূল্য:</strong> {{amount}}</td></tr>
+  <tr><td style="padding:5px 0;color:#334155;font-size:14px;"><strong>রেফারেন্স (TrxID):</strong> {{transactionId}}</td></tr>
+  <tr><td style="padding:5px 0;color:#334155;font-size:14px;"><strong>সক্রিয়করণের তারিখ:</strong> {{paymentDate}}</td></tr>
+</table>
+<p style="margin:0 0 18px 0;">এখন থেকে আপনি সকল প্রিমিয়াম মডেল টেস্ট, প্রশ্নব্যাংক সমাধান ও স্টাডি ম্যাটেরিয়ালস আনলিমিটেড ব্যবহার করতে পারবেন।</p>
+<div style="text-align:center;margin:22px 0;">
+  <a href="{{websiteUrl}}" style="display:inline-block;background-color:#0284c7;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 28px;border-radius:10px;font-size:15px;">প্রস্তুতি শুরু করুন</a>
+</div>`,
+      };
+
       const subjectTpl = String(
         tplDoc?.subject || fallbackSubjectMap[cleanEventKey] || "Medha Exam আপডেট"
       );
       const bodyHtmlTpl = String(
         tplDoc?.bodyHtml ||
+          fallbackBodyMap[cleanEventKey] ||
           `<h2 style="margin:0 0 12px 0;color:#059669;">প্রিয় {{userName}},</h2><p>{{serviceName}} সম্পর্কিত আপনার আপডেট নিশ্চিত করা হয়েছে।</p><p>পরিমাণ: {{amount}} | ট্রানজেকশন আইডি: {{transactionId}} | তারিখ: {{paymentDate}}</p>`
       );
 
@@ -770,15 +873,24 @@ export const handler = async (event: any): Promise<HandlerResponse> => {
         adminUser.idToken
       ).catch(() => false);
 
+      // Once resend succeeds, remove the original failed log so it no longer stays listed as failed
+      if (result.ok) {
+        await firestoreRestDeleteDoc(
+          `emailLogs/${encodeURIComponent(originalLogId)}`,
+          adminUser.idToken
+        ).catch(() => false);
+      }
+
       return jsonResponse(
         result.ok ? 200 : result.notConfigured ? 503 : 502,
         {
           success: result.ok,
           configured: !result.notConfigured,
           logId: newLogId,
+          deletedOriginalLogId: result.ok ? originalLogId : "",
           messageId: result.id,
           message: result.ok
-            ? "ইমেইলটি পুনরায় সফলভাবে পাঠানো হয়েছে।"
+            ? "ইমেইলটি পুনরায় সফলভাবে পাঠানো হয়েছে এবং পূর্বের ব্যর্থ লগটি মুছে ফেলা হয়েছে।"
             : result.error || "ইমেইল পুনরায় পাঠাতে সমস্যা হয়েছে।",
         },
         headers

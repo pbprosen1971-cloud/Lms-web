@@ -19,7 +19,7 @@ export interface Exam {
   examId?: string;
   title: string;
   description?: string;
-  subject: 'বাংলা সাহিত্য' | 'ইংরেজি' | 'গণিত' | 'বাংলাদেশ বিষয়াবলি -GK' | 'আন্তর্জাতিক বিষয়াবলি-GK' | 'ICT' | 'বিজ্ঞান' | 'বাংলা ব্যাকরণ' | 'নৈতিকতা মূল্যবোধ ও সুশাসন' | 'ভূগোল' | 'BCS' | 'Bank' | '11th - 20th Grade Job' | 'NTRCA - নিবন্ধন' | 'Primary' | string;
+  subject: 'বাংলা সাহিত্য' | 'ইংরেজি' | 'গণিত' | 'বাংলাদেশ বিষয়াবলি -GK' | 'আন্তর্জাতিক বিষয়াবলি-GK' | 'ICT' | 'বিজ্ঞান' | 'বাংলা ব্যাকরণ' | 'নৈতিকতা মূল্যবোধ ও সুশাসন' | 'ভূগোল' | 'BCS' | 'Bank' | '11th - 20th Grade Job' | 'NTRCA - নিবন্ধন' | 'Primary' | 'Nurse 9th & 10th Grade' | string;
   durationMinutes: number;
   totalQuestions: number;
   totalMarks: number;

@@ -16,6 +16,7 @@ import {
   setDoc,
   Unsubscribe,
   updateDoc,
+  where,
 } from 'firebase/firestore';
 import { auth, db } from '../lib/firebase';
 import {
@@ -28,6 +29,7 @@ import {
   DEFAULT_EMAIL_CONFIG,
   getDefaultEmailTemplates,
 } from '../lib/emailTemplates';
+import { safeTimestampToString } from '../lib/dateUtils';
 
 export interface EmailServerStatus {
   configured: boolean;
@@ -287,11 +289,93 @@ export async function triggerAutomatedEmailEvent(params: {
         message: 'ইউজারের সঠিক ইমেইল ঠিকানা পাওয়া যায়নি।',
       };
     }
+
+    // Load exact live template from Firestore (matching templateId, default ID, or eventKey)
+    let templateSnapshot: {
+      id: string;
+      name: string;
+      subject: string;
+      bodyHtml: string;
+      isActive: boolean;
+    } | null = null;
+
+    try {
+      const defaultIdMap: Record<string, string> = {
+        payment_approved: 'tpl_payment_approved',
+        payment_rejected: 'tpl_payment_rejected',
+        course_purchase_confirmed: 'tpl_course_purchase_confirmed',
+        premium_activated: 'tpl_premium_activated',
+        important_announcement: 'tpl_important_announcement',
+      };
+
+      const candidateId = params.templateId || defaultIdMap[params.eventKey];
+      if (candidateId) {
+        const snap = await getDoc(doc(db, 'emailTemplates', candidateId));
+        if (snap.exists()) {
+          const data = snap.data() as EmailTemplate;
+          templateSnapshot = {
+            id: snap.id,
+            name: String(data.name || ''),
+            subject: String(data.subject || ''),
+            bodyHtml: String(data.bodyHtml || ''),
+            isActive: data.isActive !== false,
+          };
+        }
+      }
+
+      if (!templateSnapshot && params.eventKey) {
+        const q = query(
+          collection(db, 'emailTemplates'),
+          where('eventKey', '==', params.eventKey),
+          limit(10)
+        );
+        const querySnap = await getDocs(q);
+        const matched: EmailTemplate[] = [];
+        querySnap.forEach((d) => {
+          matched.push({ ...(d.data() as EmailTemplate), id: d.id });
+        });
+        if (matched.length > 0) {
+          matched.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+          const chosen = matched.find((t) => t.isActive !== false) || matched[0];
+          templateSnapshot = {
+            id: chosen.id,
+            name: String(chosen.name || ''),
+            subject: String(chosen.subject || ''),
+            bodyHtml: String(chosen.bodyHtml || ''),
+            isActive: chosen.isActive !== false,
+          };
+        }
+      }
+    } catch (tplErr: any) {
+      console.warn('Could not preload email template snapshot:', tplErr?.message || tplErr);
+    }
+
+    if (templateSnapshot && templateSnapshot.isActive === false) {
+      return {
+        success: false,
+        message: 'সংশ্লিষ্ট Email Template বর্তমানে Inactive অবস্থায় রয়েছে।',
+      };
+    }
+
+    // Load exact live emailConfig from Firestore
+    let emailConfigSnapshot: Partial<EmailConfig> | null = null;
+    try {
+      const cfgSnap = await getDoc(doc(db, 'siteSettings', 'emailConfig'));
+      if (cfgSnap.exists()) {
+        emailConfigSnapshot = cfgSnap.data() as Partial<EmailConfig>;
+      }
+    } catch {}
+
     const headers = await getAdminAuthHeaders();
     const res = await fetch('/api/email/send-event', {
       method: 'POST',
       headers,
-      body: JSON.stringify(params),
+      body: JSON.stringify({
+        ...params,
+        templateId: templateSnapshot?.id || params.templateId || '',
+        templateSnapshot,
+        emailConfigSnapshot,
+      }),
     });
     const data = (await res.json().catch(() => ({}))) as EmailApiResponse;
     return {
@@ -312,6 +396,11 @@ export async function triggerAutomatedEmailEvent(params: {
       error: err?.message,
     };
   }
+}
+
+export async function deleteEmailLog(logId: string): Promise<void> {
+  if (!logId) return;
+  await deleteDoc(doc(db, 'emailLogs', logId));
 }
 
 export async function resendEmailFromLog(log: EmailLog): Promise<EmailApiResponse> {
@@ -346,6 +435,10 @@ export async function resendEmailFromLog(log: EmailLog): Promise<EmailApiRespons
       error: data.error,
     };
   }
+  // Client-side guarantee: remove original failed log after successful resend
+  if (data.success && log.status === 'failed' && log.id) {
+    await deleteDoc(doc(db, 'emailLogs', log.id)).catch(() => {});
+  }
   return data;
 }
 
@@ -353,11 +446,15 @@ export async function resendEmailFromLog(log: EmailLog): Promise<EmailApiRespons
 // 5. MANUAL & BULK EMAIL SENDING
 // ==========================================
 
+export const EMAIL_USER_BATCH_SIZE = 50;
+
 export interface RegisteredEmailUser {
   id: string;
   name: string;
   email: string;
   isPremium: boolean;
+  createdAtIso: string;
+  createdAtMs: number;
 }
 
 export interface ManualEmailRecipient {
@@ -388,32 +485,57 @@ export interface ManualEmailSendResponse {
 }
 
 /**
- * One-time fetch of registered users (capped at 500 for Firestore quota efficiency)
- * so Admin can pick recipients for manual or bulk emails.
+ * Fetches registered users with valid emails (bounded for Firestore quota safety),
+ * normalizes mixed registration date formats (ISO string / Firestore Timestamp / Date),
+ * deduplicates by email (keeping earliest registration), and sorts strictly by
+ * registration date ascending (oldest first) for 50-per-batch loading.
  */
-export async function fetchRegisteredEmailUsers(): Promise<RegisteredEmailUser[]> {
-  const snap = await getDocs(query(collection(db, 'users'), limit(500)));
-  const users: RegisteredEmailUser[] = [];
-  const seenEmails = new Set<string>();
+export async function fetchRegisteredEmailUsers(maxUsers: number = 2000): Promise<RegisteredEmailUser[]> {
+  const snap = await getDocs(query(collection(db, 'users'), limit(maxUsers)));
+  const emailMap = new Map<string, RegisteredEmailUser>();
+
   snap.forEach((d) => {
     const data = d.data() as Record<string, any>;
     const email = String(data.email || '').trim().toLowerCase();
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || seenEmails.has(email)) {
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return;
     }
-    seenEmails.add(email);
+
+    const rawCreated = data.createdAt ?? data.joinedDate ?? data.registeredAt ?? '';
+    const createdAtIso = safeTimestampToString(rawCreated, '');
+    const parsedMs = createdAtIso ? new Date(createdAtIso).getTime() : NaN;
+    const createdAtMs = Number.isFinite(parsedMs) ? parsedMs : Number.MAX_SAFE_INTEGER;
+
     const expiry = data.isPremiumExpiryDate || data.inPremiumExpiryDate;
     const isPremium = Boolean(
       data.isPremium && (!expiry || new Date(expiry).getTime() > Date.now())
     );
-    users.push({
+
+    const candidate: RegisteredEmailUser = {
       id: d.id,
       name: String(data.name || data.displayName || 'সম্মানিত শিক্ষার্থী').trim(),
       email,
       isPremium,
-    });
+      createdAtIso,
+      createdAtMs,
+    };
+
+    const existing = emailMap.get(email);
+    if (!existing) {
+      emailMap.set(email, candidate);
+    } else if (
+      candidate.createdAtMs < existing.createdAtMs ||
+      (candidate.createdAtMs === existing.createdAtMs && candidate.id.localeCompare(existing.id) < 0)
+    ) {
+      emailMap.set(email, candidate);
+    }
   });
-  users.sort((a, b) => a.name.localeCompare(b.name, 'bn'));
+
+  const users = Array.from(emailMap.values());
+  users.sort((a, b) => {
+    if (a.createdAtMs !== b.createdAtMs) return a.createdAtMs - b.createdAtMs;
+    return a.id.localeCompare(b.id);
+  });
   return users;
 }
 

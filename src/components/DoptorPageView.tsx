@@ -23,6 +23,7 @@ import {
   Search,
   Share2,
   Sparkles,
+  Stethoscope,
   X,
   XCircle,
 } from 'lucide-react';
@@ -254,6 +255,8 @@ export default function DoptorPageView({
         return <FileCheck className="h-5 w-5 sm:h-6 sm:w-6" />;
       case 'School':
         return <School className="h-5 w-5 sm:h-6 sm:w-6" />;
+      case 'Stethoscope':
+        return <Stethoscope className="h-5 w-5 sm:h-6 sm:w-6" />;
       default:
         return <BookMarked className="h-5 w-5 sm:h-6 sm:w-6" />;
     }
