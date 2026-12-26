@@ -148,7 +148,7 @@ export const AdminLiveArchivedExamTab: React.FC<AdminLiveArchivedExamTabProps> =
       '11th - 20th Grade Job',
       'NTRCA - নিবন্ধন',
       'Primary',
-      'Nurse 9th & 10th Grade',
+      'Nurse 10th Grade (BPSC)',
       'বাংলা সাহিত্য',
       'ইংরেজি',
       'গণিত',

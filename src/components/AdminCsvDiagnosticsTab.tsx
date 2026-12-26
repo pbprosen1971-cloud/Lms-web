@@ -163,7 +163,7 @@ export const AdminCsvDiagnosticsTab: React.FC<AdminCsvDiagnosticsTabProps> = ({
         'ভূগোল',
       ];
 
-      const DOPTOR_LIST = ['BCS', 'Bank', '11th - 20th Grade Job', 'NTRCA - নিবন্ধন', 'Primary', 'Nurse 9th & 10th Grade'];
+      const DOPTOR_LIST = ['BCS', 'Bank', '11th - 20th Grade Job', 'NTRCA - নিবন্ধন', 'Primary', 'Nurse 10th Grade (BPSC)', 'Nurse 9th & 10th Grade'];
 
       if (!storedSub) {
         status = 'missing';

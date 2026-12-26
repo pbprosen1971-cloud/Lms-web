@@ -69,7 +69,7 @@ export const CATEGORY_OPTIONS = [
   '11th - 20th Grade Job',
   'NTRCA - নিবন্ধন',
   'Primary',
-  'Nurse 9th & 10th Grade',
+  'Nurse 10th Grade (BPSC)',
   'স্পেশাল মডেল টেস্ট',
   'সাধারণ জ্ঞান',
 ];

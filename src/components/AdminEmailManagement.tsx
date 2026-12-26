@@ -419,6 +419,7 @@ export default function AdminEmailManagement({
           bodyText: editingTemplate.bodyText,
         },
         sampleVariables: sampleVars,
+        emailConfigSnapshot: config,
       });
       setTestFeedback({
         type: res.success ? 'success' : 'error',
@@ -437,7 +438,7 @@ export default function AdminEmailManagement({
   const handleResendLog = async (log: EmailLog) => {
     setResendingLogId(log.id);
     try {
-      const res = await resendEmailFromLog(log);
+      const res = await resendEmailFromLog(log, config);
       notify(res.message, res.success ? 'success' : 'error');
     } catch (err: any) {
       notify(err?.message || 'ইমেইল পুনরায় পাঠানো যায়নি।', 'error');

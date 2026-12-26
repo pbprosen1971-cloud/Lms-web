@@ -151,6 +151,17 @@ export async function seedDefaultEmailTemplates(adminIdentity: string): Promise<
 // 2. EMAIL CONFIG (Firestore: siteSettings/emailConfig)
 // ==========================================
 
+const EMAIL_CONFIG_CLIENT_CACHE_TTL_MS = 5 * 60 * 1000;
+let cachedEmailConfig: Partial<EmailConfig> | null = null;
+let cachedEmailConfigAt = 0;
+
+function getCachedEmailConfigSnapshot(): Partial<EmailConfig> | null {
+  if (cachedEmailConfig && Date.now() - cachedEmailConfigAt < EMAIL_CONFIG_CLIENT_CACHE_TTL_MS) {
+    return cachedEmailConfig;
+  }
+  return null;
+}
+
 export function subscribeEmailConfig(
   callback: (config: EmailConfig) => void
 ): Unsubscribe {
@@ -158,8 +169,13 @@ export function subscribeEmailConfig(
     doc(db, 'siteSettings', 'emailConfig'),
     (snap) => {
       if (snap.exists()) {
-        callback({ ...DEFAULT_EMAIL_CONFIG, ...(snap.data() as Partial<EmailConfig>) });
+        const merged = { ...DEFAULT_EMAIL_CONFIG, ...(snap.data() as Partial<EmailConfig>) };
+        cachedEmailConfig = merged;
+        cachedEmailConfigAt = Date.now();
+        callback(merged);
       } else {
+        cachedEmailConfig = DEFAULT_EMAIL_CONFIG;
+        cachedEmailConfigAt = Date.now();
         callback(DEFAULT_EMAIL_CONFIG);
       }
     },
@@ -185,6 +201,8 @@ export async function saveEmailConfig(
     updatedBy: adminIdentity || 'Admin',
   };
   await setDoc(doc(db, 'siteSettings', 'emailConfig'), payload, { merge: true });
+  cachedEmailConfig = payload;
+  cachedEmailConfigAt = Date.now();
 }
 
 // ==========================================
@@ -252,12 +270,16 @@ export async function sendAdminTestEmail(params: {
   toEmail: string;
   template: Pick<EmailTemplate, 'id' | 'name' | 'eventKey' | 'subject' | 'bodyHtml' | 'bodyText'>;
   sampleVariables: Record<string, string>;
+  emailConfigSnapshot?: Partial<EmailConfig>;
 }): Promise<EmailApiResponse> {
   const headers = await getAdminAuthHeaders();
   const res = await fetch('/api/email/send-test', {
     method: 'POST',
     headers,
-    body: JSON.stringify(params),
+    body: JSON.stringify({
+      ...params,
+      emailConfigSnapshot: params.emailConfigSnapshot || getCachedEmailConfigSnapshot(),
+    }),
   });
   const data = (await res.json().catch(() => ({}))) as EmailApiResponse;
   if (!res.ok) {
@@ -357,14 +379,18 @@ export async function triggerAutomatedEmailEvent(params: {
       };
     }
 
-    // Load exact live emailConfig from Firestore
-    let emailConfigSnapshot: Partial<EmailConfig> | null = null;
-    try {
-      const cfgSnap = await getDoc(doc(db, 'siteSettings', 'emailConfig'));
-      if (cfgSnap.exists()) {
-        emailConfigSnapshot = cfgSnap.data() as Partial<EmailConfig>;
-      }
-    } catch {}
+    // Reuse live cached emailConfig to avoid unnecessary Firestore reads (429 quota protection)
+    let emailConfigSnapshot: Partial<EmailConfig> | null = getCachedEmailConfigSnapshot();
+    if (!emailConfigSnapshot) {
+      try {
+        const cfgSnap = await getDoc(doc(db, 'siteSettings', 'emailConfig'));
+        if (cfgSnap.exists()) {
+          emailConfigSnapshot = cfgSnap.data() as Partial<EmailConfig>;
+          cachedEmailConfig = emailConfigSnapshot;
+          cachedEmailConfigAt = Date.now();
+        }
+      } catch {}
+    }
 
     const headers = await getAdminAuthHeaders();
     const res = await fetch('/api/email/send-event', {
@@ -403,13 +429,17 @@ export async function deleteEmailLog(logId: string): Promise<void> {
   await deleteDoc(doc(db, 'emailLogs', logId));
 }
 
-export async function resendEmailFromLog(log: EmailLog): Promise<EmailApiResponse> {
+export async function resendEmailFromLog(
+  log: EmailLog,
+  emailConfigSnapshot?: Partial<EmailConfig>
+): Promise<EmailApiResponse> {
   const headers = await getAdminAuthHeaders();
   const res = await fetch('/api/email/resend', {
     method: 'POST',
     headers,
     body: JSON.stringify({
       logId: log.id,
+      emailConfigSnapshot: emailConfigSnapshot || getCachedEmailConfigSnapshot(),
       fallbackLog: {
         id: log.id,
         eventKey: log.eventKey,
@@ -547,12 +577,16 @@ export async function sendManualOrBulkEmail(params: {
   templateName?: string;
   eventKey?: string;
   customVariables?: Record<string, string>;
+  emailConfigSnapshot?: Partial<EmailConfig>;
 }): Promise<ManualEmailSendResponse> {
   const headers = await getAdminAuthHeaders();
   const res = await fetch('/api/email/send-manual', {
     method: 'POST',
     headers,
-    body: JSON.stringify(params),
+    body: JSON.stringify({
+      ...params,
+      emailConfigSnapshot: params.emailConfigSnapshot || getCachedEmailConfigSnapshot(),
+    }),
   });
   const data = (await res.json().catch(() => ({}))) as Partial<ManualEmailSendResponse>;
   if (!res.ok) {

@@ -526,6 +526,7 @@ export default function AdminEmailComposeTab({
           serviceName: extraServiceName.trim() || 'Medha Exam আপডেট',
           adminNote: extraAdminNote.trim(),
         },
+        emailConfigSnapshot: config,
       });
       setSendResult(res);
       setShowConfirm(false);

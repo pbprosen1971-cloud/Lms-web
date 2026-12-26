@@ -8,6 +8,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { scrollPageToTopInstant } from './lib/scrollUtils';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
+import MobileBottomNav from './components/MobileBottomNav';
 import HomeView from './components/HomeView';
 import LoginView from './components/LoginView';
 import DashboardView from './components/DashboardView';
@@ -2048,12 +2049,17 @@ export default function App() {
       </main>
 
       {/* Global Student Footer */}
-      <Footer
-        setView={setView}
-        setSelectedExam={setSelectedExam}
-        exams={exams}
-        platformSettings={platformSettings}
-      />
+      <div className="pb-24 md:pb-0">
+        <Footer
+          setView={setView}
+          setSelectedExam={setSelectedExam}
+          exams={exams}
+          platformSettings={platformSettings}
+        />
+      </div>
+
+      {/* Mobile-only Bottom Navigation Bar */}
+      <MobileBottomNav currentView={currentView} onNavigate={setView} />
 
       {/* Floating 1-Tap Notification Permission Prompt for unregistered devices */}
       <NotificationPromptBanner user={user} />

@@ -625,7 +625,35 @@ async function startServer() {
     return out;
   }
 
+  const EMAIL_CONFIG_CACHE_TTL_MS = 5 * 60 * 1000;
+  const EMAIL_CONFIG_429_BACKOFF_MS = 60 * 1000;
+  let cachedEmailConfigDoc: Record<string, any> | null = null;
+  let cachedEmailConfigAt = 0;
+  let emailConfigBackoffUntil = 0;
+  let emailConfigInFlight: Promise<Record<string, any> | null> | null = null;
+  const firestoreRestBackoffUntil = new Map<string, number>();
+
+  function normalizeServerEmailConfig(raw?: Record<string, any> | null) {
+    const rawSenderEmail = String(raw?.senderEmail || process.env.RESEND_FROM_EMAIL || "noreply@medhaexam.site").trim();
+    const rawReplyTo = String(raw?.replyToEmail || process.env.RESEND_REPLY_TO || "").trim();
+    return {
+      enabled: raw?.enabled !== false,
+      senderName: String(raw?.senderName || process.env.RESEND_FROM_NAME || "Medha Exam").trim().slice(0, 120),
+      senderEmail: isValidEmailFormat(rawSenderEmail)
+        ? rawSenderEmail
+        : String(process.env.RESEND_FROM_EMAIL || "noreply@medhaexam.site").trim(),
+      replyToEmail: rawReplyTo && isValidEmailFormat(rawReplyTo) ? rawReplyTo : "",
+      websiteName: String(raw?.websiteName || "Medha Exam").trim().slice(0, 120),
+      websiteUrl: emailSafeUrl(String(raw?.websiteUrl || "https://medhaexam.site")),
+    };
+  }
+
   async function firestoreRestGetDoc(pathSeg: string, idToken: string): Promise<Record<string, any> | null> {
+    const now = Date.now();
+    const backoffUntil = firestoreRestBackoffUntil.get(pathSeg) || 0;
+    if (now < backoffUntil) {
+      return null;
+    }
     const { projectId, databaseId } = getFirebasePublicConfig();
     const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId)}/documents/${pathSeg}`;
     try {
@@ -634,9 +662,15 @@ async function startServer() {
         signal: AbortSignal.timeout(8000),
       });
       if (!resp.ok) {
-        console.warn(`Firestore REST GET failed (${resp.status}) for ${pathSeg}`);
+        if (resp.status === 429) {
+          firestoreRestBackoffUntil.set(pathSeg, Date.now() + EMAIL_CONFIG_429_BACKOFF_MS);
+        }
+        if (resp.status !== 404) {
+          console.warn(`Firestore REST GET failed (${resp.status}) for ${pathSeg}`);
+        }
         return null;
       }
+      firestoreRestBackoffUntil.delete(pathSeg);
       const json: any = await resp.json();
       return fromFirestoreFields(json.fields);
     } catch (err: any) {
@@ -680,16 +714,45 @@ async function startServer() {
     }
   }
 
-  async function loadServerEmailConfig(idToken: string) {
-    const cfgDoc = await firestoreRestGetDoc("siteSettings/emailConfig", idToken);
-    return {
-      enabled: cfgDoc?.enabled !== false,
-      senderName: String(cfgDoc?.senderName || process.env.RESEND_FROM_NAME || "Medha Exam").trim(),
-      senderEmail: String(cfgDoc?.senderEmail || process.env.RESEND_FROM_EMAIL || "noreply@medhaexam.site").trim(),
-      replyToEmail: String(cfgDoc?.replyToEmail || process.env.RESEND_REPLY_TO || "").trim(),
-      websiteName: String(cfgDoc?.websiteName || "Medha Exam").trim(),
-      websiteUrl: emailSafeUrl(String(cfgDoc?.websiteUrl || "https://medhaexam.site")),
-    };
+  async function loadServerEmailConfig(idToken: string, snapshot?: unknown) {
+    if (snapshot && typeof snapshot === "object") {
+      const snapObj = snapshot as Record<string, any>;
+      if (snapObj.senderEmail || snapObj.senderName || snapObj.websiteName || snapObj.enabled !== undefined) {
+        const merged = { ...(cachedEmailConfigDoc || {}), ...snapObj };
+        cachedEmailConfigDoc = merged;
+        cachedEmailConfigAt = Date.now();
+        return normalizeServerEmailConfig(merged);
+      }
+    }
+
+    const now = Date.now();
+    if (cachedEmailConfigDoc && now - cachedEmailConfigAt < EMAIL_CONFIG_CACHE_TTL_MS) {
+      return normalizeServerEmailConfig(cachedEmailConfigDoc);
+    }
+
+    if (now < emailConfigBackoffUntil) {
+      return normalizeServerEmailConfig(cachedEmailConfigDoc);
+    }
+
+    if (!emailConfigInFlight) {
+      emailConfigInFlight = firestoreRestGetDoc("siteSettings/emailConfig", idToken)
+        .then((cfgDoc) => {
+          if (cfgDoc) {
+            cachedEmailConfigDoc = cfgDoc;
+            cachedEmailConfigAt = Date.now();
+            emailConfigBackoffUntil = 0;
+          } else if ((firestoreRestBackoffUntil.get("siteSettings/emailConfig") || 0) > Date.now()) {
+            emailConfigBackoffUntil = firestoreRestBackoffUntil.get("siteSettings/emailConfig") || Date.now() + EMAIL_CONFIG_429_BACKOFF_MS;
+          }
+          return cfgDoc;
+        })
+        .finally(() => {
+          emailConfigInFlight = null;
+        });
+    }
+
+    const cfgDoc = await emailConfigInFlight;
+    return normalizeServerEmailConfig(cfgDoc || cachedEmailConfigDoc);
   }
 
   async function sendViaResendApi(params: {
@@ -777,7 +840,7 @@ async function startServer() {
       return res.status(400).json({ success: false, message: "ইমেইল Subject এবং Body উভয়ই আবশ্যক।" });
     }
 
-    const config = await loadServerEmailConfig(adminUser.idToken);
+    const config = await loadServerEmailConfig(adminUser.idToken, req.body?.emailConfigSnapshot);
     const mergedVars: Record<string, string> = {
       websiteName: config.websiteName,
       websiteUrl: config.websiteUrl,
@@ -890,23 +953,7 @@ async function startServer() {
       });
     }
 
-    const loadedConfig = await loadServerEmailConfig(adminUser.idToken);
-    const snapCfg =
-      emailConfigSnapshot && typeof emailConfigSnapshot === "object"
-        ? (emailConfigSnapshot as Record<string, any>)
-        : null;
-    const config = {
-      enabled: snapCfg?.enabled !== undefined ? Boolean(snapCfg.enabled) : loadedConfig.enabled,
-      senderName: String(snapCfg?.senderName || loadedConfig.senderName || "Medha Exam").trim(),
-      senderEmail: String(
-        snapCfg?.senderEmail || loadedConfig.senderEmail || "noreply@medhaexam.site"
-      ).trim(),
-      replyToEmail: String(snapCfg?.replyToEmail ?? loadedConfig.replyToEmail ?? "").trim(),
-      websiteName: String(snapCfg?.websiteName || loadedConfig.websiteName || "Medha Exam").trim(),
-      websiteUrl: emailSafeUrl(
-        String(snapCfg?.websiteUrl || loadedConfig.websiteUrl || "https://medhaexam.site")
-      ),
-    };
+    const config = await loadServerEmailConfig(adminUser.idToken, emailConfigSnapshot);
     if (!config.enabled) {
       return res.json({
         success: false,
@@ -1165,7 +1212,7 @@ async function startServer() {
       return res.status(400).json({ success: false, message: "লগে বৈধ ইমেইল ঠিকানা নেই।" });
     }
 
-    const config = await loadServerEmailConfig(adminUser.idToken);
+    const config = await loadServerEmailConfig(adminUser.idToken, req.body?.emailConfigSnapshot);
     const html = String(original.renderedHtml || "");
     const subject = String(original.subject || "Medha Exam আপডেট");
     const text = emailStripHtml(html);
@@ -1331,7 +1378,7 @@ async function startServer() {
       });
     }
 
-    const config = await loadServerEmailConfig(adminUser.idToken);
+    const config = await loadServerEmailConfig(adminUser.idToken, req.body?.emailConfigSnapshot);
     const baseVars: Record<string, string> = {};
     for (const [k, v] of Object.entries(customVarsRaw)) {
       if (v !== undefined && v !== null) {

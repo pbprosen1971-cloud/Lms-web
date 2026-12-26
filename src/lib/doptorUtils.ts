@@ -66,11 +66,11 @@ export const DOPTOR_CONFIGS: DoptorConfig[] = [
     colorClass: 'from-teal-500/10 to-teal-500/20 text-teal-600 dark:text-teal-400',
   },
   {
-    name: 'Nurse 9th & 10th Grade',
-    viewKey: 'doptor-nurse-9th-10th-grade',
-    routePath: '/nurse-9th-10th-grade',
-    aliases: ['/nurse-9th-10th-grade', '/nurse-grade-9-10', '/nurse', '/nursing'],
-    subtitle: 'সিনিয়র স্টাফ নার্স ও মিডওয়াইফারি (৯ম ও ১০ম গ্রেড) পরীক্ষার লাইভ মডেল টেস্ট ও নার্সিং প্রশ্ন ব্যাংক',
+    name: 'Nurse 10th Grade (BPSC)',
+    viewKey: 'doptor-nurse-10th-grade-bpsc',
+    routePath: '/nurse-10th-grade-bpsc',
+    aliases: ['/nurse-10th-grade-bpsc', '/nurse-9th-10th-grade', '/nurse-grade-9-10', '/nurse', '/nursing'],
+    subtitle: 'সিনিয়র স্টাফ নার্স ও মিডওয়াইফারি (১০ম গ্রেড - BPSC) পরীক্ষার লাইভ মডেল টেস্ট ও নার্সিং প্রশ্ন ব্যাংক',
     iconName: 'Stethoscope',
     colorClass: 'from-pink-500/10 to-pink-500/20 text-pink-600 dark:text-pink-400',
   },
@@ -165,8 +165,9 @@ export function doesExamBelongToDoptor(exam: Exam, doptorName: string): boolean 
       examTitle.includes('গ্রেড')
     );
   }
-  if (doptorName === 'Nurse 9th & 10th Grade') {
+  if (doptorName === 'Nurse 10th Grade (BPSC)') {
     return (
+      examSub === 'Nurse 10th Grade (BPSC)' ||
       examSub === 'Nurse 9th & 10th Grade' ||
       examSub.toLowerCase().includes('nurse') ||
       examSub.toLowerCase().includes('nursing') ||
@@ -225,7 +226,8 @@ export function doesQuestionBelongToDoptor(q: Question, doptorName: string, exam
   if (doptorName === '11th - 20th Grade Job') {
     const isNurse =
       exam
-        ? exam.subject === 'Nurse 9th & 10th Grade' ||
+        ? exam.subject === 'Nurse 10th Grade (BPSC)' ||
+          exam.subject === 'Nurse 9th & 10th Grade' ||
           exam.subject.toLowerCase().includes('nurse') ||
           exam.subject.toLowerCase().includes('nursing') ||
           exam.subject.includes('নার্স') ||
@@ -243,14 +245,16 @@ export function doesQuestionBelongToDoptor(q: Question, doptorName: string, exam
         : false)
     );
   }
-  if (doptorName === 'Nurse 9th & 10th Grade') {
+  if (doptorName === 'Nurse 10th Grade (BPSC)') {
     return (
+      qSub === 'Nurse 10th Grade (BPSC)' ||
       qSub === 'Nurse 9th & 10th Grade' ||
       qSub.toLowerCase().includes('nurse') ||
       qSub.toLowerCase().includes('nursing') ||
       qSub.includes('নার্স') ||
       (exam
-        ? exam.subject === 'Nurse 9th & 10th Grade' ||
+        ? exam.subject === 'Nurse 10th Grade (BPSC)' ||
+          exam.subject === 'Nurse 9th & 10th Grade' ||
           exam.subject.toLowerCase().includes('nurse') ||
           exam.subject.toLowerCase().includes('nursing') ||
           exam.subject.includes('নার্স') ||

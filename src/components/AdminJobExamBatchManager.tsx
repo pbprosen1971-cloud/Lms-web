@@ -1217,6 +1217,32 @@ export default function AdminJobExamBatchManager({
           ? currentUser.name
           : 'মেধা এক্সাম এডমিন';
 
+      // Load questions with answer keys for subject-wise marks (capped for quota safety; reuses selectedTest cache)
+      const uniqueExamIds: string[] = Array.from(
+        new Set<string>(
+          filteredAttempts
+            .map((a) => String(a.examId || '').trim())
+            .filter((id): id is string => Boolean(id))
+        )
+      ).slice(0, 6);
+      const questionsByExamId: Record<string, JobExamQuestionWithKey[]> = {};
+      await Promise.all(
+        uniqueExamIds.map(async (examId) => {
+          if (selectedTest?.id === examId && testQuestions.length > 0) {
+            questionsByExamId[examId] = testQuestions;
+            return;
+          }
+          try {
+            const list = await fetchJobExamQuestionsWithKeysAdmin(examId);
+            if (list && list.length > 0) {
+              questionsByExamId[examId] = list;
+            }
+          } catch {
+            // Non-blocking: PDF still generates without subject columns if lookup fails
+          }
+        })
+      );
+
       const ok = await generateJobExamAttemptsPdfReport(filteredAttempts, {
         siteName: 'মেধা এক্সাম',
         courseTitleFilter: selectedCourseTitle,
@@ -1224,6 +1250,7 @@ export default function AdminJobExamBatchManager({
         attemptTypeLabel: selectedAttemptTypeLabel,
         generatedBy: safeAdminName,
         courseTitlesById,
+        questionsByExamId,
       });
 
       if (ok) {

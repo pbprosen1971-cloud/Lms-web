@@ -69,7 +69,7 @@ export const NotificationPromptBanner: React.FC<NotificationPromptBannerProps> =
   return (
     <div 
       id="notification-prompt-banner"
-      className="fixed bottom-4 right-4 left-4 sm:left-auto sm:max-w-md z-50 animate-fadeIn transition-all duration-300 pointer-events-auto"
+      className="fixed bottom-24 md:bottom-4 right-4 left-4 sm:left-auto sm:max-w-md z-50 animate-fadeIn transition-all duration-300 pointer-events-auto"
     >
       <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-emerald-500/30 dark:border-emerald-500/40 rounded-2xl p-4 shadow-xl shadow-emerald-950/15 space-y-3">
         {successMessage ? (

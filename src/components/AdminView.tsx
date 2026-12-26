@@ -172,7 +172,7 @@ const SUBJECT_OPTIONS = [
   'নৈতিকতা মূল্যবোধ ও সুশাসন',
   'ভূগোল'
 ];
-const DOPTOR_OPTIONS = ['BCS', 'Bank', '11th - 20th Grade Job', 'NTRCA - নিবন্ধন', 'Primary', 'Nurse 9th & 10th Grade'];
+const DOPTOR_OPTIONS = ['BCS', 'Bank', '11th - 20th Grade Job', 'NTRCA - নিবন্ধন', 'Primary', 'Nurse 10th Grade (BPSC)'];
 
 export default function AdminView({
   exams,
@@ -3709,7 +3709,7 @@ export default function AdminView({
                         <option value="11th - 20th Grade Job">11th - 20th Grade (১১তম-২০তম গ্রেড)</option>
                         <option value="NTRCA - নিবন্ধন">NTRCA - নিবন্ধন (শিক্ষক নিবন্ধন)</option>
                         <option value="Primary">Primary (প্রাথমিক সহকারী শিক্ষক)</option>
-                        <option value="Nurse 9th & 10th Grade">Nurse 9th &amp; 10th Grade (নার্সিং পরীক্ষা)</option>
+                        <option value="Nurse 10th Grade (BPSC)">Nurse 10th Grade (BPSC) — নার্সিং পরীক্ষা</option>
                       </select>
                     </div>
                   </div>
@@ -3978,7 +3978,7 @@ export default function AdminView({
                               <option value="11th - 20th Grade Job">11th - 20th Grade (১১তম-২০তম গ্রেড)</option>
                               <option value="NTRCA - নিবন্ধন">NTRCA - নিবন্ধন (শিক্ষক নিবন্ধন)</option>
                               <option value="Primary">Primary (প্রাথমিক সহকারী শিক্ষক)</option>
-                              <option value="Nurse 9th & 10th Grade">Nurse 9th &amp; 10th Grade (নার্সিং পরীক্ষা)</option>
+                              <option value="Nurse 10th Grade (BPSC)">Nurse 10th Grade (BPSC) — নার্সিং পরীক্ষা</option>
                               <option value="মন্ত্রণালয় প্রস্তুতি">মন্ত্রণালয় প্রস্তুতি</option>
                               <option value="বাংলাদেশ বিষয়াবলি -GK">বাংলাদেশ বিষয়াবলি -GK</option>
                               <option value="আন্তর্জাতিক বিষয়াবলি-GK">আন্তর্জাতিক বিষয়াবলি-GK</option>
