@@ -1723,21 +1723,34 @@ export default function AdminView({
     return onlyLatestResults ? dedupedLatestResults : allResults;
   }, [onlyLatestResults, dedupedLatestResults, allResults]);
 
-  // Unique exams present in results
+  // Helper to resolve clean exam title for a result
+  const getCleanResultExamTitle = (res: ExamResult): string => {
+    const direct = (res.examTitle || '').trim();
+    if (direct) return direct;
+    const matched = exams.find((e) => e.id === res.examId);
+    return (matched?.title || '').trim();
+  };
+
+  // Unique exam titles present in results (case-insensitive deduplication)
   const uniqueResultExams = useMemo(() => {
-    const titles = new Set<string>();
-    resultsPool.forEach(r => {
-      const t = r.examTitle?.trim();
-      if (t) titles.add(t);
+    const titleMap = new Map<string, string>();
+    resultsPool.forEach((r) => {
+      const t = getCleanResultExamTitle(r);
+      if (!t) return;
+      const key = t.toLowerCase();
+      if (!titleMap.has(key)) {
+        titleMap.set(key, t);
+      }
     });
-    return Array.from(titles).sort();
-  }, [resultsPool]);
+    return Array.from(titleMap.values()).sort((a, b) => a.localeCompare(b, 'bn'));
+  }, [resultsPool, exams]);
 
   // Filtered results based on exam selection and search term
   const filteredResults = useMemo(() => {
     return resultsPool.filter(res => {
       if (resultsExamFilter !== 'all') {
-        const matchTitle = (res.examTitle || '').trim().toLowerCase() === resultsExamFilter.trim().toLowerCase();
+        const cleanTitle = getCleanResultExamTitle(res);
+        const matchTitle = cleanTitle.toLowerCase() === resultsExamFilter.trim().toLowerCase();
         const matchId = res.examId === resultsExamFilter;
         if (!matchTitle && !matchId) return false;
       }
@@ -1745,12 +1758,12 @@ export default function AdminView({
         const q = resultsSearchQuery.toLowerCase().trim();
         const matchName = (res.studentName || '').toLowerCase().includes(q);
         const matchEmail = (res.studentEmail || '').toLowerCase().includes(q);
-        const matchTitle = (res.examTitle || '').toLowerCase().includes(q);
+        const matchTitle = getCleanResultExamTitle(res).toLowerCase().includes(q);
         if (!matchName && !matchEmail && !matchTitle) return false;
       }
       return true;
     });
-  }, [resultsPool, resultsExamFilter, resultsSearchQuery]);
+  }, [resultsPool, resultsExamFilter, resultsSearchQuery, exams]);
 
   // Results Metrics
   const resultStats = useMemo(() => {
@@ -2357,9 +2370,7 @@ export default function AdminView({
     try {
       await generateStudentResultsPdfReport(filteredResults, {
         siteName: platformSettings?.siteName || 'মেধা এক্সাম',
-        examTitleFilter: resultsExamFilter === 'all'
-          ? (onlyLatestResults ? 'All Exams (Latest Attempts Only)' : 'All Exams (All Attempts)')
-          : (onlyLatestResults ? `${resultsExamFilter} (Latest Attempt Only)` : resultsExamFilter),
+        examTitleFilter: resultsExamFilter === 'all' ? 'সকল পরীক্ষা' : resultsExamFilter,
         generatedBy: currentUser?.name || 'Medha Exam Administration',
       });
     } catch (err) {
@@ -3427,9 +3438,10 @@ export default function AdminView({
                   <select
                     value={resultsExamFilter}
                     onChange={(e) => setResultsExamFilter(e.target.value)}
-                    className="px-3 py-2 text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 text-slate-800 dark:text-slate-100 font-medium cursor-pointer"
+                    aria-label="পরীক্ষার শিরোনাম দিয়ে ফিল্টার করুন"
+                    className="px-3 py-2 text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 text-slate-800 dark:text-slate-100 font-medium cursor-pointer max-w-[260px]"
                   >
-                    <option value="all">সকল পরীক্ষা ({resultsPool.length})</option>
+                    <option value="all">সকল পরীক্ষা</option>
                     {uniqueResultExams.map((title) => (
                       <option key={title} value={title}>
                         {title}

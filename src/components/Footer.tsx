@@ -221,11 +221,11 @@ export default function Footer({ setView, setSelectedExam, exams, platformSettin
                 href="https://www.facebook.com/prosenjitbiswas47"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-primary hover:text-emerald-400 font-semibold underline decoration-primary/40 hover:decoration-emerald-400 transition-colors inline-flex items-center gap-1"
-                title="Prosenjit Biswas Facebook Profile"
+                className="hover:scale-110 transition-transform inline-flex items-center justify-center"
+                title="Facebook Profile"
+                aria-label="Facebook Profile"
               >
-                Prosenjit Biswas
-                <Facebook className="h-3.5 w-3.5 inline text-[#1877F2]" />
+                <Facebook className="h-4 w-4 text-[#1877F2]" />
               </a>
             </div>
             <div className="flex space-x-3 pt-2">
